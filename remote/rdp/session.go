@@ -34,8 +34,8 @@ type session struct {
 	closed atomic.Bool                 // Close was called
 	over   chan struct{}               // closed once the session has ended, before Ended is told
 
-	clip  sync.Mutex // one offer at a time
-	taken chan struct{}
+	clip   sync.Mutex // one offer at a time
+	offers offers
 
 	input  sync.Mutex // keeps down as the server has it
 	keys   map[remote.Key]bool
@@ -51,7 +51,7 @@ type session struct {
 var _ remote.Session = (*session)(nil)
 
 func newSession(c *gordp.Client, e remote.Events) *session {
-	s := &session{c: c, to: e, calls: make(chan func()), over: make(chan struct{}), taken: make(chan struct{}, 1),
+	s := &session{c: c, to: e, calls: make(chan func()), over: make(chan struct{}), offers: newOffers(),
 		keys: map[remote.Key]bool{}, button: map[remote.Button]bool{}}
 	// What these are given is kept until gordp has returned. The program is told outside of it: a panic of the
 	// program's is the program's, and isn't taken for one of gordp's (read).
@@ -76,12 +76,7 @@ func newSession(c *gordp.Client, e remote.Events) *session {
 			}
 		}
 	}
-	c.OnClipboardOffered = func() {
-		select {
-		case s.taken <- struct{}{}:
-		default:
-		}
-	}
+	c.OnClipboardOffered = s.offers.answered
 	return s
 }
 
@@ -187,16 +182,13 @@ func (s *session) SetClipboard(ctx context.Context, text string) error {
 	s.clip.Lock()
 	defer s.clip.Unlock()
 	if err := s.on(ctx, func() error {
-		select { // an answer to an offer that was given up
-		case <-s.taken:
-		default:
-		}
+		s.offers.made(s.c.ClipboardReady())
 		return s.c.SetClipboard(text)
 	}); err != nil {
 		return err
 	}
 	select {
-	case <-s.taken:
+	case <-s.offers.taken:
 		return nil
 	case <-s.over:
 		return errOver
