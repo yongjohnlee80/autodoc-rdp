@@ -186,10 +186,12 @@ func (s *Screen) paint(dst *image.RGBA) {
 	}
 	if dst.Rect.Overlaps(l.line) {
 		fill(dst, l.line, c.back)
+		text := c.text
 		if s.state.Menu != nil {
 			fill(dst, l.button, c.mark)
+			text = c.marked
 		}
-		x := l.label(dst, l.button.Min.X+l.px(margin), l.line, menuLabel, c.text, c.accent)
+		x := l.label(dst, l.button.Min.X+l.px(margin), l.line, menuLabel, text, text)
 		x = l.label(dst, x+2*l.px(margin), l.line, s.state.Who, c.dim, c.dim)
 		if s.desk != nil {
 			said := size(s.desk.Rect)
@@ -209,7 +211,7 @@ func (s *Screen) paint(dst *image.RGBA) {
 			l.label(dst, l.notice.Min.X+(l.notice.Dx()-l.width(text))/2, row(i), text, c.text, c.text)
 		}
 		fill(dst, l.stop, c.mark)
-		l.label(dst, l.stop.Min.X+(l.stop.Dx()-l.width(n.Button))/2, l.stop, n.Button, c.marked, c.accent)
+		l.label(dst, l.stop.Min.X+(l.stop.Dx()-l.width(n.Button))/2, l.stop, n.Button, c.marked, c.marked)
 	}
 	if s.state.Menu != nil && dst.Rect.Overlaps(l.menu) {
 		box(dst, l.menu, c)
@@ -220,12 +222,12 @@ func (s *Screen) paint(dst *image.RGBA) {
 				fill(dst, image.Rect(r.Min.X+l.px(margin), y, r.Max.X-l.px(margin), y+1), c.border)
 				continue
 			}
-			text := c.text
-			if i == s.state.At {
+			text, letter := c.text, c.accent
+			if i == s.state.At { // a theme's accent may be hard to tell from its highlight: the line under it stays
 				fill(dst, r, c.mark)
-				text = c.marked
+				text, letter = c.marked, c.marked
 			}
-			l.label(dst, r.Min.X+l.px(margin), r, it.Label, text, c.accent)
+			l.label(dst, r.Min.X+l.px(margin), r, it.Label, text, letter)
 		}
 	}
 }

@@ -8,6 +8,7 @@ command  = ["./bin/autodoc-rdp"]
 [dialog]
 modal      = false
 width      = 100
+height     = "90%"
 placements = ["right", "left", "bottom", "center"]
 
 [window]

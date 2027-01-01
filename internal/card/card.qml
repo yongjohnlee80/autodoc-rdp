@@ -6,7 +6,7 @@ import autodoc.plugin 1.0
 import rdp 1.0
 
 Window {
-    palette.window: Theme.app.window; palette.windowText: Theme.app.windowText
+    palette.window: Theme.app.base; palette.windowText: Theme.app.text // as a card's own ground
     palette.base: Theme.app.base; palette.text: Theme.app.text
     palette.button: Theme.app.button; palette.buttonText: Theme.app.buttonText
     palette.highlight: Theme.app.highlight; palette.highlightedText: Theme.app.highlightedText
@@ -40,16 +40,20 @@ Window {
         Flex {
             direction: Tui.Horizontal
             Text { text: " "; Layout.fillWidth: true }
-            Button { text: "&Connect"; visible: App.some; onClicked: App.connect() }
-            Button { text: "&New…"; onClicked: App.create() }
-            Button { text: "&Edit…"; visible: App.some; onClicked: App.edit() }
-            Button { text: "&Remove…"; visible: App.some; onClicked: App.remove() }
+            Flow {
+                spacing: 2
+                Button { text: "&Connect"; visible: App.some; onClicked: App.connect() }
+                Button { text: "&New…"; onClicked: App.create() }
+                Button { text: "&Edit…"; visible: App.some; onClicked: App.edit() }
+                Button { text: "&Remove…"; visible: App.some; onClicked: App.remove() }
+            }
             Text { text: " "; Layout.fillWidth: true }
         }
     }
 
     Dialog {
         id: form
+        palette.window: Theme.app.window; palette.windowText: Theme.app.windowText
         title: App.formTitle
         helpText: App.formError
         width: 64; maxWidthPercent: 95; maxHeightPercent: 95
@@ -61,11 +65,11 @@ Window {
             Text { text: "Name" }
             TextField { id: formName; text: App.formName; onAccepted: App.saveByEnter(formName.text, formAddress.text, formUser.text, formCommand.text) }
             Text { text: "Address" }
-            TextField { id: formAddress; text: App.formAddress; placeholderText: "192.0.2.20, or office.example.net"; onAccepted: App.saveByEnter(formName.text, formAddress.text, formUser.text, formCommand.text) }
+            TextField { id: formAddress; text: App.formAddress; onAccepted: App.saveByEnter(formName.text, formAddress.text, formUser.text, formCommand.text) }
             Text { text: "User" }
             TextField { id: formUser; text: App.formUser; onAccepted: App.saveByEnter(formName.text, formAddress.text, formUser.text, formCommand.text) }
-            Text { text: "A command that prints the password. Without one you are asked each time." ; wrapMode: Tui.WordWrap }
-            TextField { id: formCommand; text: App.formCommand; placeholderText: "pass show rdp/office"; onAccepted: App.saveByEnter(formName.text, formAddress.text, formUser.text, formCommand.text) }
+            Text { text: "A command that prints the password, as “pass show rdp/office” does. Without one you are asked each time."; wrapMode: Tui.WordWrap }
+            TextField { id: formCommand; text: App.formCommand; onAccepted: App.saveByEnter(formName.text, formAddress.text, formUser.text, formCommand.text) }
         }
         DialogButtonBox {
             Button { text: "&Save"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
@@ -76,6 +80,7 @@ Window {
     // No comes first and has the keys, so that Enter alone agrees to nothing.
     Dialog {
         id: question
+        palette.window: Theme.app.window; palette.windowText: Theme.app.windowText
         title: App.askTitle
         width: 64; maxWidthPercent: 95; maxHeightPercent: 95
         dim: false
@@ -91,6 +96,7 @@ Window {
 
     Dialog {
         id: password
+        palette.window: Theme.app.window; palette.windowText: Theme.app.windowText
         title: App.passwordTitle
         helpText: App.passwordError
         width: 64; maxWidthPercent: 95; maxHeightPercent: 95
@@ -110,6 +116,7 @@ Window {
 
     Dialog {
         id: busy
+        palette.window: Theme.app.window; palette.windowText: Theme.app.windowText
         title: App.busyTitle
         width: 64; maxWidthPercent: 95; maxHeightPercent: 95
         dim: false
