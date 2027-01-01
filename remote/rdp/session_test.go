@@ -58,3 +58,41 @@ func TestNoDeadlineGoesPastTheSignIn(t *testing.T) {
 		t.Errorf("the line says %v", l.failure())
 	}
 }
+
+// A server that ends the session says so, and closes. Of what the client writes meanwhile nothing arrives, and that
+// must not hide the goodbye: a program connects again after a lost line, and not after this.
+func TestAFailedWriteDoesNotHideTheGoodbye(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	c, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	there, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := there.Write([]byte("goodbye")); err != nil {
+		t.Fatal(err)
+	}
+	_ = there.Close()
+	l := &line{Conn: c}
+	defer l.Close()
+	var wrote error
+	for from := time.Now(); wrote == nil && time.Since(from) < 10*time.Second; { // the first is taken, and answered with a reset
+		_, wrote = l.Write([]byte("a key"))
+	}
+	if wrote == nil || !l.fromWriting(wrote) || l.failure() != nil {
+		t.Fatalf("writing: %v; the line says it broke: %v", wrote, l.failure())
+	}
+	b := make([]byte, 64)
+	if n, err := l.Read(b); string(b[:n]) != "goodbye" {
+		t.Errorf("read %q, %v", b[:n], err)
+	}
+	if _, err := l.Read(b); err == nil || l.failure() == nil || l.fromWriting(err) {
+		t.Errorf("after the goodbye: %v; the line says it broke: %v", err, l.failure())
+	}
+}

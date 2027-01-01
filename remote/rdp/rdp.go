@@ -82,7 +82,7 @@ func (Engine) Connect(ctx context.Context, l remote.Login, e remote.Events) (rem
 		case got != want:
 			return nil, &remote.ChangedError{Want: want, Got: got}
 		}
-		if late := net.Error(nil); ln != nil && errors.As(ln.failure(), &late) && late.Timeout() {
+		if late := net.Error(nil); errors.As(ln.failure(), &late) && late.Timeout() {
 			return nil, fmt.Errorf("%w from %s any more: %w", remote.ErrUnreachable, addr, err)
 		}
 		// NOTE: a server that refuses a password may say so or just hang up, and gordp tells neither from

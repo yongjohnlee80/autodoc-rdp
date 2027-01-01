@@ -9,9 +9,12 @@ import (
 	"time"
 )
 
-// A LINE — the network connection under a session. gordp reports a broken line, a server that said goodbye
-// and a message it can't read alike, as an error in words. The line tells them apart by what it saw itself:
-// whether reading or writing failed.
+// A LINE — the network connection under a session. gordp reports a broken line, a server that said goodbye and a
+// message it can't read alike, as an error in words. The line tells them apart by what it saw itself.
+//
+// Reading decides. A server that ends the session says so and closes, and what is written to it at that moment
+// fails, before or after its goodbye was read. So a failed write ends nothing: the goodbye, or the break, is read
+// next. To take it for a lost line would sign a user in again who has just logged out.
 
 const (
 	// signInWait bounds the whole of a sign-in, from the dial on.
@@ -30,7 +33,8 @@ var keepAlive = net.KeepAliveConfig{Enable: true, Idle: 10 * time.Second, Interv
 type line struct {
 	net.Conn
 	mu     sync.Mutex
-	broken error     // the first failure to read or write
+	broken error     // the first failure to read
+	unsent error     // the first failure to write
 	until  time.Time // the sign-in's end, which no deadline goes past; zero once the session has the line
 }
 
@@ -47,35 +51,47 @@ func (l *line) within(t time.Time) time.Time {
 // SetDeadline is the connection's, within the sign-in: gordp begins its time anew after the dial.
 func (l *line) SetDeadline(t time.Time) error { return l.Conn.SetDeadline(l.within(t)) }
 
-func (l *line) note(err error) {
-	if err == nil {
-		return
-	}
+// note keeps err as the first failure of its kind.
+func (l *line) note(first *error, err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.broken == nil {
-		l.broken = err
+	if *first == nil {
+		*first = err
 	}
 }
 
-// failure is why the line broke, nil while it holds.
+// failure is why nothing more can be read, nil as long as that did not fail.
 func (l *line) failure() error { l.mu.Lock(); defer l.mu.Unlock(); return l.broken }
+
+// fromWriting is whether err is the line's failure to write, and so says nothing of how the session ended.
+func (l *line) fromWriting(err error) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.unsent != nil && errors.Is(err, l.unsent)
+}
 
 func (l *line) Read(b []byte) (int, error) {
 	n, err := l.Conn.Read(b)
-	l.note(err)
+	if err != nil {
+		l.note(&l.broken, err)
+	}
 	return n, err
 }
 
 func (l *line) Write(b []byte) (int, error) {
 	if err := l.SetWriteDeadline(l.within(time.Now().Add(writeWait))); err != nil {
-		l.note(err)
+		l.note(&l.unsent, err)
 		return 0, err
 	}
 	n, err := l.Conn.Write(b)
-	if err != nil { // what TLS wrote in part can't be made good: the reader hears of it now, not at its own time
-		l.note(err)
-		_ = l.Conn.Close()
+	if err != nil {
+		l.note(&l.unsent, err)
+		if late := net.Error(nil); errors.As(err, &late) && late.Timeout() {
+			// the other end takes nothing any more, and may say nothing either: the reader hears of it now. What
+			// TLS wrote in part can't be made good
+			l.note(&l.broken, err)
+			_ = l.Conn.Close()
+		}
 	}
 	return n, err
 }

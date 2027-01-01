@@ -12,6 +12,14 @@ func TestALateAnswerIsNotTheNextOffers(t *testing.T) {
 		}
 	}
 	o := newOffers()
+	o.made(false) // the one with nothing in it, and the first paste before its answer
+	o.made(true)
+	if o.answered(); taken(o) {
+		t.Error("the empty offer's answer passed for the first paste's")
+	}
+	if o.answered(); !taken(o) {
+		t.Error("the first paste is not taken")
+	}
 	o.made(false) // the one with nothing in it, of every session's start: kept, as the channel isn't open
 	o.made(false) // and replaced: one offer goes out
 	o.answered()

@@ -101,7 +101,9 @@ func (s *session) pump() {
 		if size := s.resize.Swap(nil); size != nil && s.c.Resize(uint16(size.X), uint16(size.Y)) != nil {
 			s.resize.CompareAndSwap(nil, size)
 		}
-		err = s.read()
+		if err = s.read(); s.ln.fromWriting(err) {
+			err = nil // how it ended is still to be read, and is there at once
+		}
 		s.deliver()
 	}
 	_ = s.c.Close()

@@ -97,16 +97,32 @@ func inside(t *testing.T, script string) string {
 	return strings.TrimRight(string(out), "\n")
 }
 
-func target() remote.Target { return remote.Target{Addr: os.Getenv("RDP_TEST_ADDR"), User: "tester"} }
+// docker runs a docker command and answers what it said.
+func docker(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := exec.CommandContext(t.Context(), "docker", args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// target is the container at its own address, which it may change when its network does.
+func target(t *testing.T) remote.Target {
+	t.Helper()
+	at := docker(t, "inspect", "-f", "{{.NetworkSettings.Networks.bridge.IPAddress}}", os.Getenv("RDP_TEST_CONTAINER"))
+	return remote.Target{Addr: at, User: "tester"}
+}
 
 func signIn(t *testing.T) (remote.Session, *seen) {
 	t.Helper()
-	sum, err := Engine{}.Fingerprint(t.Context(), target())
+	to := target(t)
+	sum, err := Engine{}.Fingerprint(t.Context(), to)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := &seen{}
-	c, err := Engine{}.Connect(t.Context(), remote.Login{Target: target(), Fingerprint: sum, Password: "throwaway", Width: 1000, Height: 700}, s.events())
+	c, err := Engine{}.Connect(t.Context(), remote.Login{Target: to, Fingerprint: sum, Password: "throwaway", Width: 1000, Height: 700}, s.events())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,25 +297,10 @@ func TestXRDPLost(t *testing.T) {
 // A line that goes silent is lost in time, also when something was sent after it did: the system then sends no
 // probes. The container is taken off its network, so that nothing answers, not even with a refusal.
 func TestXRDPSilence(t *testing.T) {
-	docker := func(args ...string) string {
-		out, err := exec.CommandContext(t.Context(), "docker", args...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("docker %v: %v\n%s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
 	name := os.Getenv("RDP_TEST_CONTAINER")
-	// its own address: what listens on this machine's for it is a program here, which would go on answering
-	direct := docker("inspect", "-f", "{{.NetworkSettings.Networks.bridge.IPAddress}}", name)
-	t.Setenv("RDP_TEST_ADDR", direct)
 	c, s := signIn(t)
 	defer c.Close()
-	docker("network", "disconnect", "bridge", name)
-	t.Cleanup(func() { // for the tests after this one; the test's own context is over by then
-		if out, err := exec.Command("docker", "network", "connect", "bridge", name).CombinedOutput(); err != nil {
-			t.Errorf("%v %s", err, out)
-		}
-	})
+	docker(t, "network", "disconnect", "bridge", name)
 	from := time.Now()
 	if err := c.Text("x"); err != nil {
 		t.Errorf("a key just after: %v", err) // it is in the system's hands, as far as anyone knows
@@ -313,4 +314,7 @@ func TestXRDPSilence(t *testing.T) {
 	case <-time.After(silentWait + 20*time.Second):
 		t.Error("nobody noticed")
 	}
+	docker(t, "network", "connect", "bridge", name)
+	again, s := signIn(t) // the same session, and its end: the next test starts with an empty line
+	logOut(t, again, s)
 }
