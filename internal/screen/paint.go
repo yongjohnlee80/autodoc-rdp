@@ -90,7 +90,8 @@ func faceOf(scale float32) font.Face {
 	return f
 }
 
-const menuLabel = "≡ &Menu"
+// menuLabel has no marked letter: at the picture every key is the other machine's.
+const menuLabel = "≡ Menu"
 
 // relay works the layout out anew (under mu).
 func (s *Screen) relay() {

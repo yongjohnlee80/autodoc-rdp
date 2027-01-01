@@ -126,7 +126,7 @@ func TestWhatChangesIsDrawnInEachBuffer(t *testing.T) {
 				t.Fatalf("the desktop is asked for at %d × %d, %v", w, h, ok)
 			}
 			desk := plain(300, 200, red)
-			s.Picture(desk, []image.Rectangle{desk.Rect})
+			s.Picture(0, desk, []image.Rectangle{desk.Rect})
 			s.Show(true)
 			synctest.Wait()
 			if len(win.got) != 1 || win.got[0].at(5, 100) != red || win.got[0].at(299, 225) != red || win.got[0].at(150, 2) == red {
@@ -134,7 +134,7 @@ func TestWhatChangesIsDrawnInEachBuffer(t *testing.T) {
 			}
 			tile := image.Rect(10, 20, 30, 40)
 			fill(desk, tile, blue)
-			s.Picture(desk, []image.Rectangle{tile})
+			s.Picture(0, desk, []image.Rectangle{tile})
 			synctest.Wait()
 			if len(win.got) != 1 {
 				t.Fatal("a second picture was drawn before the first was shown")
@@ -152,7 +152,7 @@ func TestWhatChangesIsDrawnInEachBuffer(t *testing.T) {
 			}
 			other := image.Rect(100, 100, 110, 110)
 			fill(desk, other, blue)
-			s.Picture(desk, []image.Rectangle{other})
+			s.Picture(0, desk, []image.Rectangle{other})
 			synctest.Wait()
 			last := win.got[2]
 			if want := tile.Union(other).Add(image.Pt(0, 26)); last.dirty != want || last.at(10, 46) != blue || last.at(100, 126) != blue {
@@ -172,23 +172,24 @@ func TestShowTellsOfTheFirstPicture(t *testing.T) {
 	running(t, win, func(s *Screen, shown *int) {
 		s.Surface(win, info(1, 300, 226, 1))
 		old := plain(300, 200, red)
-		s.Picture(old, []image.Rectangle{old.Rect})
+		s.Picture(0, old, []image.Rectangle{old.Rect})
 		synctest.Wait()
 		if len(win.got) != 0 || *shown != 0 {
 			t.Fatalf("hidden, %d pictures were drawn", len(win.got))
 		}
-		s.Blank()
+		now := s.Blank()
+		s.Picture(now-1, old, []image.Rectangle{old.Rect}) // a late one of the machine before
 		s.Show(true)
 		synctest.Wait()
 		if len(win.got) != 1 || *shown != 1 || win.got[0].at(5, 100) != (color.RGBA{A: 255}) {
 			t.Fatalf("%d pictures, told %d times, the machine before in it: %v", len(win.got), *shown, win.got[0].at(5, 100))
 		}
-		s.Picture(old, []image.Rectangle{old.Rect})
+		s.Picture(now, old, []image.Rectangle{old.Rect})
 		win.show()
 		synctest.Wait()
 		s.Show(false)
 		win.show()
-		s.Picture(old, []image.Rectangle{old.Rect})
+		s.Picture(now, old, []image.Rectangle{old.Rect})
 		synctest.Wait()
 		if len(win.got) != 2 || *shown != 1 {
 			t.Fatalf("%d pictures, told %d times", len(win.got), *shown)
@@ -209,7 +210,7 @@ func TestTheOldPictureIsScaledUntilTheNewOneComes(t *testing.T) {
 		s.Surface(win, info(1, 300, 226, 1))
 		desk := plain(300, 200, red)
 		fill(desk, image.Rect(150, 0, 300, 200), blue)
-		s.Picture(desk, []image.Rectangle{desk.Rect})
+		s.Picture(0, desk, []image.Rectangle{desk.Rect})
 		s.Show(true)
 		synctest.Wait()
 		win.resize(2, 2, 600, 626, "rgba8")
@@ -252,7 +253,7 @@ var entries = []Item{{"disconnect", "&Disconnect"}, {}, {"cad", "Send &Ctrl+Alt+
 func TestWhatIsUnderThePointer(t *testing.T) {
 	s := New(nil)
 	s.Surface(nil, info(1, 1200, 900, 1.5))
-	s.Picture(plain(1200, 900-39, red), nil)
+	s.Picture(0, plain(1200, 900-39, red), nil)
 	kind := func(x, y float32) Place { return s.Where(plugin.SurfacePointer{X: x, Y: y}) }
 	if got := kind(10, 10); got.Kind != Menu {
 		t.Errorf("at the menu: %+v", got)
@@ -301,7 +302,7 @@ func TestAPartIsDrawnAsInTheWhole(t *testing.T) {
 		s.Surface(nil, info(1, 900, 600, 1.25))
 		desk := plain(900, 600-33, red)
 		fill(desk, image.Rect(0, 0, 450, 300), blue)
-		s.Picture(desk, nil)
+		s.Picture(0, desk, nil)
 		s.Set(func(to *State) { *to = st })
 		whole, parts := image.NewRGBA(image.Rect(0, 0, 900, 600)), image.NewRGBA(image.Rect(0, 0, 900, 600))
 		s.paint(whole)
@@ -326,7 +327,7 @@ func TestAPartIsDrawnAsInTheWhole(t *testing.T) {
 // The font has every sign that the line, the menu and the notice use.
 func TestTheFontHasEverySign(t *testing.T) {
 	face := faceOf(1)
-	for _, r := range "≡ Menu×@.,+:áñöç" {
+	for _, r := range "≡Menu×@.,+:áñöç" {
 		if _, ok := face.GlyphAdvance(r); !ok {
 			t.Errorf("no %q", r)
 		}

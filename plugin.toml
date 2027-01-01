@@ -1,0 +1,37 @@
+# AutoDoc's remote desktop: a Linux or Windows desktop in a card beside your page.
+name     = "remote-desktop"
+title    = "Remote desktop"
+kind     = "dialog"
+protocol = 13                      # a card that is sent every key, and shows its form or its picture
+command  = ["./bin/autodoc-rdp"]
+
+[dialog]
+modal      = false
+width      = 100
+placements = ["right", "left", "bottom", "center"]
+
+[window]
+controls = ["hide", "maximize", "close"]
+
+[surface]
+required     = true                # a desktop is a picture: a terminal that shows none can't have it
+context_menu = "plugin"            # a right click is the other machine's
+keys         = "all"
+
+[[commands]]
+id    = "toggle"
+title = "Show or hide the card"
+key   = "s"
+
+[[commands]]
+id    = "connect"
+title = "Connect to…"
+key   = "c"
+
+[[commands]]
+id    = "disconnect"
+title = "Disconnect"
+key   = "d"
+
+[install]
+build = ["go", "build", "-trimpath", "-o", "bin/autodoc-rdp", "./cmd/autodoc-rdp"]

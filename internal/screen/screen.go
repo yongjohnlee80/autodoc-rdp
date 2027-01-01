@@ -50,6 +50,7 @@ type Screen struct {
 	state State
 	look  look
 	desk  *image.RGBA // the desktop there, as last told; nil before its first picture
+	whose int         // whose picture it is: Blank's answer
 	lay   layout
 	stale map[buffer]*regions // what each buffer is behind by
 	newer bool                // something changed since the last picture was drawn
@@ -90,9 +91,15 @@ func (s *Screen) Set(how func(*State)) {
 	s.change(func() { how(&s.state) })
 }
 
-// Blank forgets the picture: what was seen of one machine is never shown for another.
-func (s *Screen) Blank() {
-	s.change(func() { s.desk = nil })
+// Blank forgets the picture, and is the number by which the next machine's are taken: what was seen of one is
+// never shown for another, also when it comes late.
+func (s *Screen) Blank() (whose int) {
+	s.change(func() {
+		s.desk = nil
+		s.whose++
+		whose = s.whose
+	})
+	return whose
 }
 
 // change makes a change that may be seen anywhere.
@@ -112,9 +119,14 @@ func (s *Screen) poke() {
 	}
 }
 
-// Picture is the desktop there, changed in the rectangles changed; img is the caller's again once it returns.
-func (s *Screen) Picture(img *image.RGBA, changed []image.Rectangle) {
+// Picture is the desktop there, changed in the rectangles changed; img is the caller's again once it returns. whose
+// is Blank's answer: a picture of a machine before is dropped.
+func (s *Screen) Picture(whose int, img *image.RGBA, changed []image.Rectangle) {
 	s.mu.Lock()
+	if whose != s.whose {
+		s.mu.Unlock()
+		return
+	}
 	b := img.Bounds()
 	if s.desk == nil || s.desk.Bounds() != b {
 		s.desk = image.NewRGBA(b)
