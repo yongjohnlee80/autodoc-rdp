@@ -39,6 +39,15 @@ func TestANewDesktopIsNotSeeThrough(t *testing.T) {
 	if s.deliver(); len(told) != 1 || told[0] != tile {
 		t.Errorf("after that, told of %v", told)
 	}
+	// the server starts the desktop over at the same size, as after a lock screen: gordp has a new picture, empty
+	again := gordp.NewClient("", "", "", "", gordp.WithDesktopSize(300, 200))
+	if _, err := again.PumpUpdates(0); err != nil {
+		t.Fatal(err)
+	}
+	told, s.c, s.changed = nil, again, []image.Rectangle{tile}
+	if s.deliver(); len(told) != 1 || told[0] != image.Rect(0, 0, 300, 200) || clear > 0 {
+		t.Errorf("of a new desktop of the same size, told of %v, with %d pixels see-through", told, clear)
+	}
 }
 
 // gordp gives the sign-in its whole time again once the dial is done. The line holds it to what is left.

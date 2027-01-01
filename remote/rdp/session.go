@@ -45,7 +45,7 @@ type session struct {
 	// the pump's: what gordp said since the last delivery
 	changed []image.Rectangle
 	told    []func()
-	size    image.Point
+	img     *image.RGBA // the picture last told of
 }
 
 var _ remote.Session = (*session)(nil)
@@ -132,8 +132,8 @@ func (s *session) deliver() {
 	img := s.c.Framebuffer()
 	rects := joined(s.changed, img.Bounds())
 	s.changed = s.changed[:0]
-	if size := img.Bounds().Size(); size != s.size {
-		s.size, rects = size, []image.Rectangle{img.Bounds()}
+	if img != s.img { // gordp makes another for each new desktop, also for one of the same size
+		s.img, rects = img, []image.Rectangle{img.Bounds()}
 		for i := 3; i < len(img.Pix); i += 4 { // what the server has not painted yet is black, not see-through
 			img.Pix[i] = 0xff
 		}
