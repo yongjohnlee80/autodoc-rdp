@@ -25,16 +25,21 @@ import (
 // server answers as an RDP server does up to TLS, and keeps every byte that a client sends it: before TLS,
 // and within it. After that it hangs up.
 type server struct {
+	slow time.Duration // it answers after this, and then stays silent within TLS, instead of hanging up
+
 	addr string
 	sum  remote.Fingerprint
 
+	ln            net.Listener
 	mu            sync.Mutex
 	plain, secret bytes.Buffer
 	conns         int
 	done          sync.WaitGroup
 }
 
-func newServer(t *testing.T) *server {
+func newServer(t *testing.T) *server { t.Helper(); return newSlowServer(t, 0) }
+
+func newSlowServer(t *testing.T, slow time.Duration) *server {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -49,7 +54,7 @@ func newServer(t *testing.T) *server {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(der)
-	s := &server{addr: ln.Addr().String(), sum: remote.Fingerprint(hex.EncodeToString(sum[:]))}
+	s := &server{slow: slow, ln: ln, addr: ln.Addr().String(), sum: remote.Fingerprint(hex.EncodeToString(sum[:]))}
 	cfg := &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
 	s.done.Go(func() {
 		for {
@@ -66,7 +71,7 @@ func newServer(t *testing.T) *server {
 
 func (s *server) serve(c net.Conn, cfg *tls.Config) {
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	_ = c.SetDeadline(time.Now().Add(5*time.Second + 10*s.slow))
 	head := make([]byte, 4) // TPKT: 3, 0, the length of it all
 	if _, err := io.ReadFull(c, head); err != nil {
 		return
@@ -79,6 +84,7 @@ func (s *server) serve(c net.Conn, cfg *tls.Config) {
 	s.conns++
 	s.plain.Write(body)
 	s.mu.Unlock()
+	<-time.After(s.slow)
 	// X.224 Connection Confirm with RDP_NEG_RSP: TLS, and no NLA
 	if _, err := c.Write([]byte{3, 0, 0, 19, 14, 0xd0, 0, 0, 0, 0, 0, 2, 0, 8, 0, 1, 0, 0, 0}); err != nil {
 		return
@@ -92,13 +98,18 @@ func (s *server) serve(c net.Conn, cfg *tls.Config) {
 	s.mu.Lock()
 	s.secret.Write(b[:n])
 	s.mu.Unlock()
+	for s.slow > 0 {
+		if _, err := in.Read(b); err != nil {
+			return
+		}
+	}
 }
 
-// heard is what the server was told, once every client has gone.
-func (s *server) heard() (plain, secret string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.plain.String(), s.secret.String()
+// heard is what the server was told, once every client has gone, and how many came. It takes none after that.
+func (s *server) heard() (plain, secret string, conns int) {
+	_ = s.ln.Close()
+	s.done.Wait() // each connection is served until its client hangs up: nothing is on its way any more
+	return s.plain.String(), s.secret.String(), s.conns
 }
 
 func login(addr string, sum remote.Fingerprint) remote.Login {
@@ -127,12 +138,12 @@ func TestAnotherMachineIsToldNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newServer(t)
 			try(t, s)
-			plain, secret := s.heard()
+			plain, secret, conns := s.heard()
 			if secret != "" {
 				t.Errorf("it heard %d bytes within TLS", len(secret))
 			}
-			if s.conns != 1 || bytes.Contains([]byte(plain), []byte("ana")) {
-				t.Errorf("%d connections, and before TLS it heard %q", s.conns, plain)
+			if conns != 1 || bytes.Contains([]byte(plain), []byte("ana")) {
+				t.Errorf("%d connections, and before TLS it heard %q", conns, plain)
 			}
 		})
 	}
@@ -145,7 +156,7 @@ func TestTheRightMachineIsSpokenTo(t *testing.T) {
 	if !errors.Is(err, remote.ErrRefused) {
 		t.Errorf("%v", err)
 	}
-	if _, secret := s.heard(); secret == "" {
+	if _, secret, _ := s.heard(); secret == "" {
 		t.Error("it heard nothing within TLS")
 	}
 }
@@ -157,8 +168,8 @@ func TestNobodyIsSignedInToWithoutAFingerprint(t *testing.T) {
 			t.Errorf("%q: %v", none, err)
 		}
 	}
-	if s.conns != 0 {
-		t.Errorf("%d connections", s.conns)
+	if _, _, conns := s.heard(); conns != 0 {
+		t.Errorf("%d connections", conns)
 	}
 }
 
@@ -181,5 +192,23 @@ func TestNoAnswer(t *testing.T) {
 	defer cancel()
 	if _, err := (Engine{}).Fingerprint(ctx, remote.Target{Addr: silent.Addr().String()}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("a silent one: %v", err)
+	}
+}
+
+// The right machine that falls silent during the sign-in is out of reach, and has not refused anybody: a program
+// that connects again after a lost line goes on trying.
+func TestSilenceDuringTheSignInIsNoRefusal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("it waits for signInWait")
+	}
+	t.Parallel()
+	s := newSlowServer(t, 6*time.Second)
+	from := time.Now()
+	_, err := Engine{}.Connect(t.Context(), login(s.addr, s.sum), remote.Events{})
+	if !errors.Is(err, remote.ErrUnreachable) || errors.Is(err, remote.ErrRefused) {
+		t.Errorf("%v", err)
+	}
+	if took := time.Since(from); took < signInWait-time.Second || took > signInWait+2*time.Second {
+		t.Errorf("it took %v, and %v is the limit", took, signInWait)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -18,16 +19,33 @@ const (
 	// writeWait bounds one write. Input is written on its caller's goroutine, which a line that takes
 	// nothing any more would otherwise hold for as long as the system keeps trying: many minutes.
 	writeWait = 5 * time.Second
+	// silentWait is how long a line may be silent, with something sent and not acknowledged (giveUp), or with
+	// nothing sent at all (keepAlive).
+	silentWait = 25 * time.Second
 )
 
-// keepAlive has the system notice a line that broke without a word, in about 25 seconds, while nobody types.
+// keepAlive has the system notice a line that broke without a word while nobody types, in silentWait.
 var keepAlive = net.KeepAliveConfig{Enable: true, Idle: 10 * time.Second, Interval: 5 * time.Second, Count: 3}
 
 type line struct {
 	net.Conn
 	mu     sync.Mutex
-	broken error // the first failure to read or write
+	broken error     // the first failure to read or write
+	until  time.Time // the sign-in's end, which no deadline goes past; zero once the session has the line
 }
+
+// within is t, or the sign-in's end when that is earlier. No deadline at all, the zero t, stays that.
+func (l *line) within(t time.Time) time.Time {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !t.IsZero() && !l.until.IsZero() && l.until.Before(t) {
+		return l.until
+	}
+	return t
+}
+
+// SetDeadline is the connection's, within the sign-in: gordp begins its time anew after the dial.
+func (l *line) SetDeadline(t time.Time) error { return l.Conn.SetDeadline(l.within(t)) }
 
 func (l *line) note(err error) {
 	if err == nil {
@@ -50,7 +68,7 @@ func (l *line) Read(b []byte) (int, error) {
 }
 
 func (l *line) Write(b []byte) (int, error) {
-	if err := l.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
+	if err := l.SetWriteDeadline(l.within(time.Now().Add(writeWait))); err != nil {
 		l.note(err)
 		return 0, err
 	}
@@ -65,7 +83,7 @@ func (l *line) Write(b []byte) (int, error) {
 // dialer dials the lines of one sign-in, which end when ctx does, for as long as it is bound to it.
 type dialer struct {
 	ctx  context.Context
-	dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	dial *net.Dialer
 
 	mu    sync.Mutex
 	last  *line
@@ -73,16 +91,21 @@ type dialer struct {
 }
 
 func newDialer(ctx context.Context) *dialer {
-	d := &net.Dialer{Timeout: signInWait, KeepAliveConfig: keepAlive}
-	return &dialer{ctx: ctx, dial: d.DialContext}
+	return &dialer{ctx: ctx, dial: &net.Dialer{Deadline: time.Now().Add(signInWait), KeepAliveConfig: keepAlive,
+		Control: func(_, _ string, c syscall.RawConn) (err error) {
+			if failed := c.Control(func(fd uintptr) { err = giveUp(fd) }); failed != nil {
+				return failed
+			}
+			return err
+		}}}
 }
 
 func (d *dialer) Dial(network, addr string) (net.Conn, error) {
-	c, err := d.dial(d.ctx, network, addr)
+	c, err := d.dial.DialContext(d.ctx, network, addr)
 	if err != nil {
 		return nil, err
 	}
-	l := &line{Conn: c}
+	l := &line{Conn: c, until: d.dial.Deadline}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.last = l
@@ -97,7 +120,11 @@ func (d *dialer) keep() (*line, bool) {
 	if d.last == nil {
 		return nil, false
 	}
-	return d.last, d.loose()
+	held := d.loose()
+	d.last.mu.Lock()
+	defer d.last.mu.Unlock()
+	d.last.until = time.Time{}
+	return d.last, held
 }
 
 // ignoreClosed is err, but for one that says the line was closed already.

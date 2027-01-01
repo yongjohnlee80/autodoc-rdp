@@ -25,14 +25,14 @@ type seen struct {
 	news    chan struct{} // something was told
 	img     *image.RGBA
 	frames  int
-	see     bool // every pixel was opaque
+	clear   int // pixels that were see-through
 	copied  string
 	cursors int
 	ended   chan error
 }
 
 func (s *seen) events() remote.Events {
-	s.news, s.ended, s.see = make(chan struct{}, 1), make(chan error, 2), true
+	s.news, s.ended = make(chan struct{}, 1), make(chan error, 2)
 	told := func(f func()) {
 		s.mu.Lock()
 		f()
@@ -51,6 +51,11 @@ func (s *seen) events() remote.Events {
 				}
 				for _, r := range changed { // as a program draws it: what changed, and no more
 					for y := r.Min.Y; y < r.Max.Y; y++ {
+						for x := r.Min.X; x < r.Max.X; x++ {
+							if img.Pix[img.PixOffset(x, y)+3] != 0xff {
+								s.clear++
+							}
+						}
 						copy(s.img.Pix[s.img.PixOffset(r.Min.X, y):s.img.PixOffset(r.Max.X, y)], img.Pix[img.PixOffset(r.Min.X, y):])
 					}
 				}
@@ -133,6 +138,9 @@ func logOut(t *testing.T, c remote.Session, s *seen) {
 	}
 	if err := c.Key(enter, true); err == nil {
 		t.Error("a key was taken after the end")
+	}
+	if s.clear > 0 {
+		t.Errorf("%d pixels were see-through", s.clear)
 	}
 }
 
@@ -268,4 +276,41 @@ func TestXRDPLost(t *testing.T) {
 	again, s := signIn(t)
 	logOut(t, again, s)
 	_ = c.Close()
+}
+
+// A line that goes silent is lost in time, also when something was sent after it did: the system then sends no
+// probes. The container is taken off its network, so that nothing answers, not even with a refusal.
+func TestXRDPSilence(t *testing.T) {
+	docker := func(args ...string) string {
+		out, err := exec.CommandContext(t.Context(), "docker", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("docker %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	name := os.Getenv("RDP_TEST_CONTAINER")
+	// its own address: what listens on this machine's for it is a program here, which would go on answering
+	direct := docker("inspect", "-f", "{{.NetworkSettings.Networks.bridge.IPAddress}}", name)
+	t.Setenv("RDP_TEST_ADDR", direct)
+	c, s := signIn(t)
+	defer c.Close()
+	docker("network", "disconnect", "bridge", name)
+	t.Cleanup(func() { // for the tests after this one; the test's own context is over by then
+		if out, err := exec.Command("docker", "network", "connect", "bridge", name).CombinedOutput(); err != nil {
+			t.Errorf("%v %s", err, out)
+		}
+	})
+	from := time.Now()
+	if err := c.Text("x"); err != nil {
+		t.Errorf("a key just after: %v", err) // it is in the system's hands, as far as anyone knows
+	}
+	select {
+	case err := <-s.ended:
+		if !errors.Is(err, remote.ErrLost) {
+			t.Errorf("%v", err)
+		}
+		t.Logf("after %v: %v", time.Since(from).Round(time.Second), err)
+	case <-time.After(silentWait + 20*time.Second):
+		t.Error("nobody noticed")
+	}
 }

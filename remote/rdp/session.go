@@ -80,7 +80,14 @@ func newSession(c *gordp.Client, e remote.Events) *session {
 	return s
 }
 
-func (s *session) start(ln *line) { s.ln = ln; go s.pump() }
+func (s *session) start(ln *line) {
+	s.ln = ln
+	// gordp makes an offer as the clipboard's channel opens, whether there is one or not, and says that it was
+	// taken only when there was. Nothing is offered here, so that this answer is counted as well (offers)
+	s.offers.made(s.c.ClipboardReady())
+	_ = s.c.SetClipboard("")
+	go s.pump()
+}
 
 func (s *session) pump() {
 	var err error
@@ -125,6 +132,9 @@ func (s *session) deliver() {
 	s.changed = s.changed[:0]
 	if size := img.Bounds().Size(); size != s.size {
 		s.size, rects = size, []image.Rectangle{img.Bounds()}
+		for i := 3; i < len(img.Pix); i += 4 { // what the server has not painted yet is black, not see-through
+			img.Pix[i] = 0xff
+		}
 	}
 	if s.to.Frame != nil && len(rects) > 0 {
 		s.to.Frame(img, rects)

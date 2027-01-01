@@ -12,7 +12,7 @@ func TestALateAnswerIsNotTheNextOffers(t *testing.T) {
 		}
 	}
 	o := newOffers()
-	o.made(false) // kept, as the channel isn't open
+	o.made(false) // the one with nothing in it, of every session's start: kept, as the channel isn't open
 	o.made(false) // and replaced: one offer goes out
 	o.answered()
 	if !taken(o) {

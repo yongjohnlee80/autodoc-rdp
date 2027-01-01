@@ -75,7 +75,7 @@ type Session interface {
 // one is skipped. They may call the session's methods, except SetClipboard, which would wait for itself.
 type Events struct {
 	// Frame is a picture that changed in the rectangles changed. Both are the session's again once Frame
-	// returns. Another size than the last is a new desktop, changed as a whole.
+	// returns. Another size than the last is a new desktop, changed as a whole. No pixel is see-through.
 	Frame func(img *image.RGBA, changed []image.Rectangle)
 	// Cursor is the pointer's new shape. The picture does not hold the pointer.
 	Cursor func(c Cursor)
@@ -129,7 +129,7 @@ const MaxClipboard = 4 << 20
 
 // The errors. A session or an engine wraps them with the cause.
 var (
-	// ErrUnreachable is that nothing answered as a server of this protocol does.
+	// ErrUnreachable is that nothing answered as a server of this protocol does, or not in time.
 	ErrUnreachable = errors.New("no answer")
 	// ErrRefused is that the right machine did not let the user in: a wrong password, most often.
 	ErrRefused = errors.New("sign-in refused")
