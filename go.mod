@@ -28,3 +28,5 @@ require (
 )
 
 replace github.com/yongjohnlee80/autodoc-rdp/remote => ./remote
+
+replace github.com/casvisor/gordp => github.com/yongjohnlee80/gordp v1.9.1-0.20270102125757-d324adc61711

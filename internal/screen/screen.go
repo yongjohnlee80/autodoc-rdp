@@ -25,6 +25,7 @@ type Notice struct{ Title, Text, Button string }
 // State is what is drawn besides the picture.
 type State struct {
 	Who    string // the user and the address, on the line
+	Sound  string // the button for the sound, on the line; "" for none
 	Menu   []Item // nil while it is closed
 	At     int    // the entry that Enter takes; -1 for none
 	Notice *Notice

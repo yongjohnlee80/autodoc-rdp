@@ -38,6 +38,8 @@ type Machine struct {
 	Fingerprint remote.Fingerprint `toml:"fingerprint"`
 	Since       time.Time          `toml:"since"`
 	Last        time.Time          `toml:"last_connected,omitzero"`
+	// Silent is that the user turned the machine's sound off.
+	Silent bool `toml:"sound_off,omitempty"`
 }
 
 // Store is the two files. It reads them afresh each time, so that an edit made by hand counts at once. One
@@ -106,6 +108,11 @@ func (s *Store) Agree(addr string, sum remote.Fingerprint, now time.Time) error 
 // Connected notes when the machine at addr was last signed in to.
 func (s *Store) Connected(addr string, now time.Time) error {
 	return s.change(addr, func(m *Machine) { m.Last = now })
+}
+
+// SetSilent notes whether the sound of the machine at addr is turned off.
+func (s *Store) SetSilent(addr string, silent bool) error {
+	return s.change(addr, func(m *Machine) { m.Silent = silent })
 }
 
 // Forget drops what is known of the machine at addr.

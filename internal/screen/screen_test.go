@@ -275,7 +275,9 @@ func TestANameIsWrittenAsItIs(t *testing.T) {
 		win := newWindow(1, 1, 600, 426, "rgba8")
 		s := New(func() {})
 		s.Surface(win, info(1, 600, 426, 1))
-		s.Set(func(st *State) { st.Notice = &Notice{Title: text, Text: "a text that is longer than the titles", Button: "Stop"} })
+		s.Set(func(st *State) {
+			st.Notice = &Notice{Title: text, Text: "a text that is longer than the titles", Button: "Stop"}
+		})
 		s.Show(true)
 		b := <-win.free
 		s.draw(b)
@@ -395,6 +397,40 @@ func TestWhatIsUnderThePointer(t *testing.T) {
 	// off the card, as a drag goes, the nearest point of the desktop counts
 	if at, ok := s.OnDesk(plugin.SurfacePointer{X: -10, Y: 5000}); !ok || at != image.Pt(0, 860) {
 		t.Errorf("off the card: %v, %v", at, ok)
+	}
+}
+
+// TestTheSoundsButton stands on the line beside the size, over nothing else; on a line that is too short the name gives
+// way to it, and it gives way to the menu.
+func TestTheSoundsButton(t *testing.T) {
+	s := New(nil)
+	s.Set(func(st *State) { st.Who, st.Sound = "ana@workshop.example.net", "Sound: off" })
+	s.Picture(0, plain(1200, 900-39, red), nil)
+	for _, w := range []int{1200, 420, 300, 150} {
+		s.Surface(nil, info(1, w, 900, 1.5))
+		l := s.lay
+		at := s.Where(plugin.SurfacePointer{X: float32(l.sound.Min.X+l.sound.Max.X) / 3, Y: 10}).Kind
+		if room := w >= 420; room != (at == Sound) || l.sound.Overlaps(l.button) || l.sound.Max.X > l.size {
+			t.Errorf("%d wide: the button is at %v, the menu's at %v, the size from %d on; there is %v", w, l.sound, l.button, l.size, at)
+		}
+	}
+	// the name ends where the button begins
+	s.Surface(nil, info(1, 420, 900, 1.5))
+	with := image.NewRGBA(image.Rect(0, 0, 420, 39))
+	s.paint(with)
+	s.Set(func(st *State) { st.Who = "" })
+	without := image.NewRGBA(with.Rect)
+	s.paint(without)
+	for y := range 39 {
+		for x := s.lay.sound.Min.X; x < 420; x++ {
+			if with.RGBAAt(x, y) != without.RGBAAt(x, y) {
+				t.Fatalf("the name is written over the button at %d, %d", x, y)
+			}
+		}
+	}
+	s.Set(func(st *State) { st.Sound = "" })
+	if !s.lay.sound.Empty() {
+		t.Error("a button for no sound")
 	}
 }
 

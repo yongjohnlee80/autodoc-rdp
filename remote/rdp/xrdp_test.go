@@ -5,10 +5,12 @@ package rdp
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"image"
 	"image/draw"
 	"image/png"
+	"math"
 	"os"
 	"os/exec"
 	"strings"
@@ -31,6 +33,8 @@ type seen struct {
 	clear   int // pixels that were see-through
 	copied  string
 	cursors int
+	format  remote.Format // of the sound
+	heard   []byte
 	ended   chan error
 }
 
@@ -66,6 +70,7 @@ func (s *seen) events() remote.Events {
 		},
 		Cursor:    func(remote.Cursor) { told(func() { s.cursors++ }) },
 		Clipboard: func(text string) { told(func() { s.copied = text }) },
+		Sound:     func(f remote.Format, pcm []byte) { told(func() { s.format, s.heard = f, append(s.heard, pcm...) }) },
 		Ended:     func(err error) { s.ended <- err },
 	}
 }
@@ -349,4 +354,50 @@ func TestXRDPSilence(t *testing.T) {
 	docker(t, "network", "connect", "bridge", name)
 	again, s := signIn(t) // the same session, and its end: the next test starts with an empty line
 	logOut(t, again, s)
+}
+
+// TestXRDPSound plays two seconds there, 440 Hz at the left and 880 at the right: they arrive whole, in their order,
+// with each side on its own.
+func TestXRDPSound(t *testing.T) {
+	c, s := signIn(t)
+	const pulse = "XDG_RUNTIME_DIR=/tmp/run-tester "
+	inside(t, `for i in $(seq 100); do `+pulse+`pactl info 2>/dev/null | grep -q "Default Sink: xrdp-sink" && exit 0; sleep 0.1; done; exit 1`)
+	const rate, seconds = 44100, 2
+	tone := make([]byte, 0, 4*rate*seconds)
+	for i := range rate * seconds {
+		for _, hz := range []float64{440, 880} {
+			tone = binary.LittleEndian.AppendUint16(tone, uint16(int16(12000*math.Sin(2*math.Pi*hz*float64(i)/rate))))
+		}
+	}
+	play := exec.CommandContext(t.Context(), "docker", "exec", "-i", "-u", "tester", os.Getenv("RDP_TEST_CONTAINER"), "sh", "-c",
+		pulse+"paplay --raw --rate=44100 --channels=2 --format=s16le")
+	play.Stdin = bytes.NewReader(tone)
+	if out, err := play.CombinedOutput(); err != nil {
+		t.Fatalf("playing there: %v\n%s", err, out)
+	}
+	s.until(t, "two seconds of sound", func() bool { return s.format.Rate == rate && len(s.heard) >= len(tone)*98/100 })
+	s.mu.Lock()
+	f, got := s.format, s.heard
+	s.mu.Unlock()
+	if f.Channels != 2 {
+		t.Fatalf("agreed on %+v", f)
+	}
+	for side, hz := range []int{440, 880} {
+		loud, turns, last := 0, 0, int16(1)
+		for at := 2 * side; at+2 <= len(got); at += f.Frame() {
+			v := int16(binary.LittleEndian.Uint16(got[at:]))
+			if v > 1000 || v < -1000 {
+				loud++
+				if (v > 0) != (last > 0) {
+					turns++
+				}
+				last = v
+			}
+		}
+		// each wave crosses twice, and is loud for most of its length
+		if want := 2 * hz * seconds; turns < want*98/100 || turns > want*102/100 || loud < rate*seconds*9/10 {
+			t.Errorf("side %d: %d turns and %d loud samples in %d bytes, want %d turns", side, turns, loud, len(got), want)
+		}
+	}
+	logOut(t, c, s)
 }

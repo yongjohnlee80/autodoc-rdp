@@ -77,6 +77,21 @@ func newSession(c *gordp.Client, e remote.Events) *session {
 		}
 	}
 	c.OnClipboardOffered = s.offers.answered
+	if e.Sound != nil {
+		heard := sound{
+			// a line that broke is found by reading, which also says how it ended
+			send: func(message []byte) { _ = c.SendChannel(soundChannel, message) },
+			hear: func(f remote.Format, pcm []byte) { s.told = append(s.told, func() { e.Sound(f, pcm) }) },
+		}
+		c.OnChannel = func(name string, data []byte) {
+			if name != soundChannel {
+				return
+			}
+			if err := heard.message(data); err != nil {
+				panic(err) // as above: read catches it
+			}
+		}
+	}
 	return s
 }
 

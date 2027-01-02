@@ -85,6 +85,12 @@ type Events struct {
 	// NOTE: the server decides when this comes. A program asks itself whether its user is looking before it
 	// puts the text on their clipboard.
 	Clipboard func(text string)
+	// Sound is what is played there, in its order: samples of 16 bits, little-endian, which are the program's to
+	// keep. The first call has no pcm: the two have agreed on f, and sound can come. It may come again with another
+	// f. Without Sound no sound is asked for.
+	//
+	// NOTE: a server may send more than can be played in the time. What is late is the program's to drop.
+	Sound func(f Format, pcm []byte)
 	// Ended is the last: nil after Close, else [ErrLost] or [ErrEnded].
 	Ended func(err error)
 }
@@ -124,6 +130,15 @@ type Cursor struct {
 	Image  *image.NRGBA // nil for the system's own
 	Hot    image.Point  // the point of Image that points
 }
+
+// Format is how sound is sampled; each sample has 16 bits.
+type Format struct {
+	Rate     int // samples in a second, for each channel
+	Channels int
+}
+
+// Frame is the bytes of one sample of every channel.
+func (f Format) Frame() int { return 2 * f.Channels }
 
 // MaxClipboard is the most text that a session sends or takes, in bytes.
 const MaxClipboard = 4 << 20
