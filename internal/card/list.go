@@ -118,6 +118,7 @@ func (c *Card) save(text ...string) {
 		err = c.store.SetConnections(conns)
 	}
 	if err != nil {
+		c.refresh() // the list may be shorter than it was
 		title := "New connection"
 		if c.editing >= 0 {
 			title = "Edit " + x.Name

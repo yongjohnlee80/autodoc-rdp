@@ -24,7 +24,13 @@ const rlimitData = 2
 
 func main() {
 	log.SetFlags(log.Ltime)
-	if err := syscall.Setrlimit(rlimitData, &syscall.Rlimit{Cur: mostMemory, Max: mostMemory}); err != nil {
+	most := syscall.Rlimit{}
+	err := syscall.Getrlimit(rlimitData, &most)
+	if err == nil {
+		most.Cur, most.Max = min(most.Cur, mostMemory), min(most.Max, mostMemory) // a lower one stays
+		err = syscall.Setrlimit(rlimitData, &most)
+	}
+	if err != nil {
 		log.Fatalf("bounding the memory: %v", err)
 	}
 	st, err := store.Default()

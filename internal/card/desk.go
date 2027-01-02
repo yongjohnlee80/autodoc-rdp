@@ -43,7 +43,7 @@ func (c *Card) showDesk() {
 
 // pictureReady is the first picture handed to AutoDoc: the card can change over without showing an old one.
 func (c *Card) pictureReady() {
-	if c.desk {
+	if c.desk && c.screen.Ready() { // and not one that was handed over before the picture was taken away
 		_ = c.host.SurfaceShown(true)
 	}
 }

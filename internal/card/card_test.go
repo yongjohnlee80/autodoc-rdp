@@ -17,6 +17,7 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/core/manifests"
 	"github.com/yongjohnlee80/autodoc/plugin"
+	"github.com/yongjohnlee80/golib/parse/qml"
 	tuidecl "github.com/yongjohnlee80/golib/tui/decl"
 	"github.com/yongjohnlee80/golib/tui/decl/decltest"
 	"github.com/yongjohnlee80/golib/tui/decl/themes"
@@ -642,6 +643,163 @@ func TestTheListOverADesktop(t *testing.T) {
 	a.keys("y")
 	a.got(s, "close")
 	a.sees("Is this garden?")
+}
+
+// on runs do on the card's loop, and waits for it.
+func (a *autodoc) on(do func(c *Card)) {
+	a.t.Helper()
+	done := make(chan struct{})
+	a.card.Post(func() { do(a.card); close(done) })
+	<-done
+}
+
+// leaveForm presses the form's Cancel, past its four fields and Save. Esc is AutoDoc's: it hides the card.
+func (a *autodoc) leaveForm() {
+	a.t.Helper()
+	a.keys("Tab", "Tab", "Tab", "Tab", "Tab", "Enter")
+}
+
+// The form for a connection is left without an answer, and the list goes on.
+func TestTheFormIsLeft(t *testing.T) {
+	a := opened(t, workshop)
+	a.keys("n")
+	a.sees("New connection")
+	a.leaveForm()
+	a.gone("New connection")
+	a.keys("c")
+	a.sees("Is this workshop?")
+}
+
+// An answer is that dialog's which was open as the user gave it. One that comes after the dialog was shut, or after
+// another question took its place, answers nothing.
+func TestAnAnswerIsItsOwnDialogs(t *testing.T) {
+	a := opened(t, workshop)
+	var first, second int
+	late := func(c *Card) { _ = c.in("question", func(...string) { c.answered(true) })(nil) } // given, and waiting for its turn
+	a.on(func(c *Card) {
+		c.ask("First?", "", "&No", "&Yes", func(bool) { first++ })
+		late(c)
+		c.ask("Second?", "", "&No", "&Yes", func(bool) { second++ })
+	})
+	a.sees("Second?")
+	if first != 0 || second != 0 {
+		t.Fatalf("the first question's answer went to the first %d times, to the second %d", first, second)
+	}
+	a.on(func(c *Card) { late(c); late(c) }) // Enter in a field, and the button
+	a.gone("Second?")
+	a.on(func(c *Card) { late(c) })
+	a.on(func(c *Card) {
+		if first != 0 || second != 1 || c.answer != nil {
+			t.Errorf("answered: the first %d times, the second %d; kept: %v", first, second, c.answer != nil)
+		}
+	})
+}
+
+// A cancel ends the attempt that it was given for, though another dialog of it is open by its turn, and no later
+// attempt.
+func TestACancelIsItsOwnAttempts(t *testing.T) {
+	a := opened(t, workshop)
+	hold := make(chan struct{})
+	defer close(hold)
+	a.on(func(c *Card) {
+		c.connect(workshop)
+		old := c.try
+		_ = c.onCancel(nil)
+		c.connect(workshop)
+		if c.try == old {
+			t.Error("the same attempt")
+		}
+	})
+	a.sees("Is this workshop?")
+	a.on(func(c *Card) { _ = c.onCancel(nil); c.ask("Something else?", "", "&No", "&Yes", nil) })
+	a.gone("Something else?")
+	a.on(func(c *Card) {
+		if c.try != nil || c.dialog != "" {
+			t.Errorf("after the cancel: an attempt %v, the dialog %q", c.try != nil, c.dialog)
+		}
+	})
+}
+
+// A password is taken once, though Enter in its field and the button may both give it, and what was typed and not
+// sent is not kept.
+func TestAPasswordIsTakenOnceAndNotKept(t *testing.T) {
+	a := opened(t, workshop).known()
+	typed := func() (text string) {
+		a.on(func(c *Card) {
+			field, _ := c.prog.Find("secret")
+			text = field.(interface{ Value() string }).Value()
+		})
+		return text
+	}
+	a.keys("c")
+	a.sees("Password for")
+	a.keys("half")
+	a.until("typed", func() bool { return typed() == "half" })
+	a.keys("Tab", "Tab", "Enter") // Cancel
+	a.gone("Password for")
+	if got := typed(); got != "" {
+		t.Errorf("after the cancel the field still has %d letters", len(got))
+	}
+	a.keys("c")
+	a.sees("Password for")
+	a.on(func(c *Card) {
+		for range 2 {
+			_ = c.in("password", c.password)([]qml.SpecValue{{Kind: qml.SpecValueString, Raw: "right"}})
+		}
+	})
+	a.pixels(true)
+	a.far.with(func() {
+		if len(a.far.logins) != 1 {
+			t.Errorf("signed in %d times", len(a.far.logins))
+		}
+	})
+}
+
+// A connection is saved once, though Enter in a field and the button may both say so.
+func TestAConnectionIsSavedOnce(t *testing.T) {
+	a := opened(t)
+	a.keys("n")
+	a.sees("New connection")
+	a.on(func(c *Card) {
+		for range 2 {
+			_ = c.in("form", c.save)([]qml.SpecValue{{Raw: "garden"}, {Raw: "192.0.2.60"}, {Raw: "ana"}, {}})
+		}
+	})
+	a.on(func(c *Card) {
+		if len(c.conns) != 1 || c.dialog != "" {
+			t.Errorf("saved %v; the dialog %q is open", c.conns, c.dialog)
+		}
+	})
+	a.sees("garden")
+}
+
+// The list that is saved to is the file's as it is now, and may be shorter than the one that was shown.
+func TestAnEditOfAListThatGotShorter(t *testing.T) {
+	garden := store.Connection{Name: "garden", Address: "192.0.2.60", User: "ana"}
+	a := opened(t, workshop, garden)
+	a.keys("Down", "e")
+	a.sees("Edit garden")
+	if err := a.store.SetConnections([]store.Connection{workshop}); err != nil {
+		t.Fatal(err)
+	}
+	a.keys("Enter")
+	a.sees("The list was changed elsewhere")
+	a.leaveForm()
+	a.gone("The list was changed elsewhere")
+	a.keys("e")
+	a.sees("Edit workshop")
+}
+
+// A picture that was handed over before it was taken away doesn't bring the card's pixels back.
+func TestAPictureThatWasTakenAwayIsNotShown(t *testing.T) {
+	a, _ := connected(t)
+	a.on(func(c *Card) {
+		_ = c.host.SurfaceShown(false)
+		c.screen.Blank()
+		c.screen.Show(false)
+		c.pictureReady()
+	})
+	a.pixels(false)
 }
 
 // A line that is lost is tried again with the same certificate and password, and what was there is there again. The

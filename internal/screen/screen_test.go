@@ -202,6 +202,78 @@ func TestShowTellsOfTheFirstPicture(t *testing.T) {
 	})
 }
 
+// What was drawn before the picture was taken away is not told of as the next one.
+func TestAPictureOfAnEarlierTurnIsNotToldOf(t *testing.T) {
+	win := newWindow(1, 1, 300, 226, "rgba8")
+	shown := 0
+	s := New(func() { shown++ })
+	s.Surface(win, info(1, 300, 226, 1))
+	s.Show(true)
+	b := <-win.free
+	for i, between := range []func(){func() { s.Show(false); s.Show(true) }, func() { s.Blank() }, func() {}} {
+		_, turn, ok, _ := s.draw(b)
+		between()
+		if last := i == 2; !ok || s.now(turn) != last {
+			t.Errorf("%d: drawn %v, still its turn %v", i, ok, s.now(turn))
+		}
+		s.handedOver(turn)
+		if last := i == 2; s.Ready() != last || (shown == 1) != last {
+			t.Errorf("%d: ready %v, told %d times", i, s.Ready(), shown)
+		}
+	}
+}
+
+// A change outside the picture changes nothing.
+func TestAChangeOutsideThePictureDrawsNothing(t *testing.T) {
+	win := newWindow(1, 2, 300, 226, "rgba8")
+	running(t, win, func(s *Screen, _ *int) {
+		s.Surface(win, info(1, 300, 226, 1))
+		s.Show(true)
+		img := plain(300, 200, red)
+		s.Picture(0, img, []image.Rectangle{img.Rect})
+		synctest.Wait()
+		for range 2 {
+			win.show()
+			synctest.Wait()
+		}
+		n := len(win.got)
+		s.Picture(0, img, []image.Rectangle{image.Rect(400, 400, 500, 500), {}})
+		synctest.Wait()
+		if len(win.got) != n {
+			t.Errorf("%d pictures more", len(win.got)-n)
+		}
+	})
+}
+
+// A name is the user's, and its & no mark of a letter.
+func TestANameIsWrittenAsItIs(t *testing.T) {
+	end := func(who string) (x int) { // where the line's last letter ends
+		win := newWindow(1, 1, 300, 226, "rgba8")
+		s := New(func() {})
+		s.Surface(win, info(1, 300, 226, 1))
+		s.Set(func(st *State) { st.Who = who })
+		s.Show(true)
+		b := <-win.free
+		s.draw(b)
+		drawn := shot{b: b}
+		for at := range 299 {
+			for y := range 24 {
+				if drawn.at(at, y) != drawn.at(299, y) {
+					x = at
+				}
+			}
+		}
+		return x
+	}
+	if with, without := end("R&D@host"), end("RD@host"); with < without+4 {
+		t.Errorf("with & the line ends at %d, without at %d", with, without)
+	}
+	end("&é@host") // one of more than a byte after it
+	if label, at := marked("Send &é"); label != "Send é" || at != 5 {
+		t.Errorf("marked: %q, %d", label, at)
+	}
+}
+
 // A new size of the card has the old picture scaled, whole and in its proportions, until the desktop there has it.
 // The pointer finds the same point of it meanwhile.
 func TestTheOldPictureIsScaledUntilTheNewOneComes(t *testing.T) {

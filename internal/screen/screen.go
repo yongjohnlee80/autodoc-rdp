@@ -47,6 +47,7 @@ type Screen struct {
 	info  plugin.SurfaceInfo
 	on    bool
 	told  bool // shown was called since Show
+	turn  int  // counts Show and Blank: what was drawn before either is not what is to be seen after it
 	state State
 	look  look
 	desk  *image.RGBA // the desktop there, as last told; nil before its first picture
@@ -83,7 +84,7 @@ func (s *Screen) Theme(colors map[string]string) {
 
 // Show starts drawing, or stops it.
 func (s *Screen) Show(on bool) {
-	s.change(func() { s.on, s.told = on, false })
+	s.change(func() { s.on, s.told, s.turn = on, false, s.turn+1 })
 }
 
 // Set changes what is drawn besides the picture.
@@ -95,7 +96,8 @@ func (s *Screen) Set(how func(*State)) {
 // never shown for another, also when it comes late.
 func (s *Screen) Blank() (whose int) {
 	s.change(func() {
-		s.desk = nil
+		s.desk, s.told = nil, false
+		s.turn++
 		s.whose++
 		whose = s.whose
 	})
@@ -134,8 +136,12 @@ func (s *Screen) Picture(whose int, img *image.RGBA, changed []image.Rectangle) 
 		s.relay()
 		s.all()
 	}
+	any := false
 	for _, r := range changed {
-		r = r.Intersect(b)
+		if r = r.Intersect(b); r.Empty() {
+			continue
+		}
+		any = true
 		copyRect(s.desk, r.Min, img, r)
 		if s.lay.exact {
 			s.mark(r.Sub(b.Min).Add(s.lay.desk.Min))
@@ -144,7 +150,16 @@ func (s *Screen) Picture(whose int, img *image.RGBA, changed []image.Rectangle) 
 		}
 	}
 	s.mu.Unlock()
-	s.poke()
+	if any {
+		s.poke()
+	}
+}
+
+// Ready is whether the first picture since Show was handed over.
+func (s *Screen) Ready() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.on && s.told
 }
 
 // Size is the desktop's that fits the card, in pixels; false before AutoDoc has told one.
@@ -184,14 +199,14 @@ func (s *Screen) Run(ctx context.Context) {
 				return
 			}
 		}
-		dirty, ok, stale := s.draw(b)
+		dirty, turn, ok, stale := s.draw(b)
 		if stale { // the size changed while it waited: AutoDoc takes the buffer back as a picture of the old one
 			_, _ = to.Present(b, image.Rectangle{}, 0)
 			b = nil
 			s.poke()
 			continue
 		}
-		if !ok { // hidden meanwhile: the buffer is for the next time
+		if !ok || !s.now(turn) { // hidden, or another machine's turn, meanwhile: the buffer is for the next time
 			continue
 		}
 		seq, err := to.Present(b, dirty, 0)
@@ -200,7 +215,7 @@ func (s *Screen) Run(ctx context.Context) {
 			return
 		}
 		pending = seq
-		s.handedOver()
+		s.handedOver(turn)
 	}
 }
 
@@ -214,16 +229,16 @@ func (s *Screen) due() (Surface, bool) {
 	return s.to, s.newer || !s.told
 }
 
-// draw brings b up to date: where it changed, and whether it is to be shown. stale is a buffer of another size
-// than the card's.
-func (s *Screen) draw(b *plugin.SurfaceBuffer) (dirty image.Rectangle, ok, stale bool) {
+// draw brings b up to date: where it changed, in whose turn, and whether it is to be shown. stale is a buffer of
+// another size than the card's.
+func (s *Screen) draw(b *plugin.SurfaceBuffer) (dirty image.Rectangle, turn int, ok, stale bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if b.Gen != s.info.Gen || b.Pix == nil {
-		return image.Rectangle{}, false, true
+		return image.Rectangle{}, s.turn, false, true
 	}
 	if !s.on {
-		return image.Rectangle{}, false, false
+		return image.Rectangle{}, s.turn, false, false
 	}
 	key := buffer{b.Gen, b.ID}
 	r := s.stale[key]
@@ -244,13 +259,22 @@ func (s *Screen) draw(b *plugin.SurfaceBuffer) (dirty image.Rectangle, ok, stale
 		dirty = dirty.Union(r)
 	}
 	r.rs, s.newer = r.rs[:0], false
-	return dirty, true, false
+	return dirty, s.turn, true, false
 }
 
-// handedOver tells of the first picture since Show, once.
-func (s *Screen) handedOver() {
+// now is whether it is still turn.
+func (s *Screen) now(turn int) bool {
 	s.mu.Lock()
-	first := s.on && !s.told
+	defer s.mu.Unlock()
+	return s.turn == turn
+}
+
+// handedOver tells of the first picture since Show, once: one that was drawn in this turn. An older one may have
+// been handed over in the same moment. It is not seen: the card still shows its form, and the next one takes its
+// place before the card is told of it.
+func (s *Screen) handedOver(turn int) {
+	s.mu.Lock()
+	first := s.on && !s.told && s.turn == turn
 	s.told = s.told || first
 	s.mu.Unlock()
 	if first {

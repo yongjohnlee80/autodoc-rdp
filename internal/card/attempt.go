@@ -127,13 +127,6 @@ func (c *Card) wait(what string) {
 	}
 }
 
-// cancelled is the user's, in a dialog of the attempt's.
-func (c *Card) cancelled() {
-	c.dialog = ""
-	c.end()
-	c.showForm()
-}
-
 // fail ends the attempt, and says why above the list; "" for an end that is no failure.
 func (c *Card) fail(why string) {
 	c.end()
@@ -241,18 +234,16 @@ func (c *Card) signInWith(a *attempt) {
 
 func (c *Card) askPassword(a *attempt, refused string) {
 	c.set(map[string]any{"App.passwordTitle": "Password for " + a.conn.User + " on " + a.conn.Name, "App.passwordFor": "It goes to " + a.conn.Address + ".", "App.passwordError": refused})
-	_ = c.prog.Call("secret", "clear")
-	c.open("password")
+	c.open("password") // its field was cleared as it was shut
 }
 
 // password is the user's answer.
 func (c *Card) password(text ...string) {
 	a := c.try
-	if a == nil || c.dialog != "password" {
-		return // Enter in the field, and then its dialog, answer once
-	}
 	c.shut()
-	_ = c.prog.Call("secret", "clear")
+	if a == nil {
+		return
+	}
 	if text[0] == "" {
 		c.askPassword(a, "Type the password.")
 		return

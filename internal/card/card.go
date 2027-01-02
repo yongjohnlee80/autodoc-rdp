@@ -63,11 +63,12 @@ type Card struct {
 	conns   []store.Connection
 	rows    *tuidecl.ListModel // conns, as the list shows them
 	chosen  int
-	editing int    // the connection that the form edits; -1 for a new one
-	dialog  string // the one that is open, by its id
-	answer  func(yes bool)
-	desk    bool     // the card shows the picture, and not the form
-	try     *attempt // the one connection there is, from its choice to its end; nil for none
+	editing int            // the connection that the form edits; -1 for a new one
+	dialog  string         // the one that is open, by its id
+	dialogs int            // how many were opened: one that is opened again is another
+	answer  func(yes bool) // to the question that is open
+	desk    bool           // the card shows the picture, and not the form
+	try     *attempt       // the one connection there is, from its choice to its end; nil for none
 	focused bool
 	hidden  bool
 	menu    bool
@@ -108,16 +109,16 @@ func (c *Card) options() []tuidecl.ProgramOption {
 		}),
 		tuidecl.Handlers(map[string]gdecl.HandlerFunc{
 			"App.connect": c.on0(c.connectChosen), "App.create": c.on0(c.create), "App.edit": c.on0(c.edit), "App.remove": c.on0(c.askRemove),
-			"App.hide": c.on0(func() { _ = c.host.Close() }), "App.cancel": c.on0(c.cancelled),
-			"App.yes": c.on0(func() { c.answered(true) }), "App.no": c.on0(func() { c.answered(false) }),
+			"App.hide": c.on0(func() { _ = c.host.Close() }), "App.cancel": c.onCancel,
+			"App.yes": c.in("question", func(...string) { c.answered(true) }), "App.no": c.in("question", func(...string) { c.answered(false) }),
 			"App.choose": c.onInt(c.choose),
-			"App.save":   c.onText(c.save), "App.saveByEnter": c.onText(c.save),
-			"App.signIn": c.onText(c.password), "App.signInByEnter": c.onText(c.password),
+			"App.save":   c.in("form", c.save), "App.saveByEnter": c.in("form", c.save), "App.leaveForm": c.in("form", func(...string) { c.shut() }),
+			"App.signIn": c.in("password", c.password), "App.signInByEnter": c.in("password", c.password),
 		}),
 	}
 }
 
-// on0, onInt and onText are handlers of the form's. Each is carried out once the widget that asked is done: a
+// on0, onInt, in and onCancel are handlers of the form's. Each is carried out once the widget that asked is done: a
 // dialog that was answered is still closing as it says so.
 func (c *Card) on0(do func()) gdecl.HandlerFunc {
 	return func([]qml.SpecValue) error { c.Post(do); return nil }
@@ -138,7 +139,9 @@ func (c *Card) onInt(do func(int)) gdecl.HandlerFunc {
 	}
 }
 
-func (c *Card) onText(do func(text ...string)) gdecl.HandlerFunc {
+// in is the handler of an answer in the dialog id. The answer is that dialog's as it is open now: it is taken once,
+// though Enter in a field and the button may both give it, and never for a dialog that is opened meanwhile.
+func (c *Card) in(id string, do func(text ...string)) gdecl.HandlerFunc {
 	return func(args []qml.SpecValue) error {
 		text := make([]string, len(args))
 		for i := range args {
@@ -147,9 +150,26 @@ func (c *Card) onText(do func(text ...string)) gdecl.HandlerFunc {
 				return err
 			}
 		}
-		c.Post(func() { do(text...) })
+		n := c.dialogs
+		c.Post(func() {
+			if c.dialog == id && c.dialogs == n {
+				do(text...)
+			}
+		})
 		return nil
 	}
+}
+
+// onCancel ends the attempt there is as the user says so, whatever it has come to by its turn, and no later one.
+func (c *Card) onCancel([]qml.SpecValue) error {
+	a := c.try
+	c.Post(func() {
+		if a != nil && c.try == a {
+			c.end()
+			c.showForm()
+		}
+	})
+	return nil
 }
 
 // Close implements plugin.Handler: the connection ends with the card, and what runs over there goes on.
@@ -211,14 +231,18 @@ func (c *Card) open(id string) {
 		return
 	}
 	c.dialog = id
+	c.dialogs++
 }
 
-// shut closes the dialog that is open.
+// shut closes the dialog that is open, and forgets what was typed and asked there.
 func (c *Card) shut() {
+	if c.dialog == "password" {
+		_ = c.prog.Call("secret", "clear")
+	}
 	if c.dialog != "" {
 		_ = c.prog.Call(c.dialog, "close")
-		c.dialog = ""
 	}
+	c.dialog, c.answer = "", nil
 }
 
 // ask asks a question, whose first answer, and Enter's, is no.
@@ -229,9 +253,9 @@ func (c *Card) ask(title, text, no, yes string, answer func(yes bool)) {
 }
 
 func (c *Card) answered(yes bool) {
-	c.dialog = ""
-	if answer := c.answer; answer != nil {
-		c.answer = nil
+	answer := c.answer
+	c.shut()
+	if answer != nil {
 		answer(yes)
 	}
 }

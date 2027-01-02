@@ -8,6 +8,7 @@ import (
 	"image/draw"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
@@ -127,7 +128,7 @@ func (s *Screen) relay() {
 		l.menu.Max = image.Pt(right, y+l.px(4))
 	}
 	if n := s.state.Notice; n != nil {
-		wide := min(max(l.width(n.Title), l.width(n.Text), l.width(n.Button))+4*l.px(margin), w)
+		wide := min(max(l.wide(n.Title), l.wide(n.Text), l.width(n.Button))+4*l.px(margin), w)
 		high := 5 * l.px(itemHeight)
 		at := image.Pt((w-wide)/2, l.area.Min.Y+max((l.area.Dy()-high)/2, 0))
 		l.notice = image.Rectangle{Min: at, Max: at.Add(image.Pt(wide, high))}
@@ -140,10 +141,13 @@ func (s *Screen) relay() {
 
 func (l *layout) px(dp float32) int { return int(dp*l.scale + .5) }
 
+// width is a label's, and wide that of text as it is.
 func (l *layout) width(s string) int {
 	label, _ := marked(s)
-	return font.MeasureString(l.face, label).Ceil()
+	return l.wide(label)
 }
+
+func (l *layout) wide(s string) int { return font.MeasureString(l.face, s).Ceil() }
 
 // marked parts a label from the letter that & marks in it: its place in bytes, or -1.
 func marked(s string) (label string, at int) {
@@ -192,11 +196,11 @@ func (s *Screen) paint(dst *image.RGBA) {
 			text = c.marked
 		}
 		x := l.label(dst, l.button.Min.X+l.px(margin), l.line, menuLabel, text, text)
-		x = l.label(dst, x+2*l.px(margin), l.line, s.state.Who, c.dim, c.dim)
+		x = l.write(dst, x+2*l.px(margin), l.line, s.state.Who, c.dim)
 		if s.desk != nil {
 			said := size(s.desk.Rect)
-			if at := l.line.Max.X - l.width(said) - l.px(margin); at > x+l.px(margin) {
-				l.label(dst, at, l.line, said, c.dim, c.dim)
+			if at := l.line.Max.X - l.wide(said) - l.px(margin); at > x+l.px(margin) {
+				l.write(dst, at, l.line, said, c.dim)
 			}
 		}
 	}
@@ -208,7 +212,7 @@ func (s *Screen) paint(dst *image.RGBA) {
 			return image.Rect(l.notice.Min.X, y, l.notice.Max.X, y+l.px(itemHeight))
 		}
 		for i, text := range []string{n.Title, n.Text} {
-			l.label(dst, l.notice.Min.X+(l.notice.Dx()-l.width(text))/2, row(i), text, c.text, c.text)
+			l.write(dst, l.notice.Min.X+(l.notice.Dx()-l.wide(text))/2, row(i), text, c.text)
 		}
 		fill(dst, l.stop, c.mark)
 		l.label(dst, l.stop.Min.X+(l.stop.Dx()-l.width(n.Button))/2, l.stop, n.Button, c.marked, c.marked)
@@ -232,23 +236,35 @@ func (s *Screen) paint(dst *image.RGBA) {
 	}
 }
 
-// label writes s in row from x on, its marked letter in accent, and is where it ends.
+// write writes s in row from x on, as it is, and is where it ends: a name is the user's, and may have any sign.
+func (l *layout) write(dst *image.RGBA, x int, row image.Rectangle, s string, text color.RGBA) int {
+	d := font.Drawer{Dst: dst, Src: image.NewUniform(text), Face: l.face, Dot: fixed.P(x, l.base(row))}
+	d.DrawString(s)
+	return d.Dot.X.Ceil()
+}
+
+// base is the line that letters in row stand on.
+func (l *layout) base(row image.Rectangle) int {
+	m := l.face.Metrics()
+	return row.Min.Y + (row.Dy()+m.Ascent.Ceil()-m.Descent.Ceil())/2
+}
+
+// label writes one of the card's own labels so, its marked letter in accent.
 func (l *layout) label(dst *image.RGBA, x int, row image.Rectangle, s string, text, accent color.RGBA) int {
 	label, at := marked(s)
-	m := l.face.Metrics()
-	y := row.Min.Y + (row.Dy()+m.Ascent.Ceil()-m.Descent.Ceil())/2
-	d := font.Drawer{Dst: dst, Src: image.NewUniform(text), Face: l.face, Dot: fixed.P(x, y)}
 	if at < 0 {
-		d.DrawString(label)
-		return d.Dot.X.Ceil()
+		return l.write(dst, x, row, label, text)
 	}
+	y := l.base(row)
+	d := font.Drawer{Dst: dst, Src: image.NewUniform(text), Face: l.face, Dot: fixed.P(x, y)}
+	_, n := utf8.DecodeRuneInString(label[at:])
 	d.DrawString(label[:at])
 	from := d.Dot.X.Floor()
 	d.Src = image.NewUniform(accent)
-	d.DrawString(label[at : at+1])
+	d.DrawString(label[at : at+n])
 	fill(dst, image.Rect(from, y+max(l.px(2), 1), d.Dot.X.Ceil(), y+max(l.px(2), 1)+max(l.px(1), 1)), accent)
 	d.Src = image.NewUniform(text)
-	d.DrawString(label[at+1:])
+	d.DrawString(label[at+n:])
 	return d.Dot.X.Ceil()
 }
 

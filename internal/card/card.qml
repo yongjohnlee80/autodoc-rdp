@@ -60,6 +60,7 @@ Window {
         dim: false
         closeOnQ: true
         onAccepted: App.save(formName.text, formAddress.text, formUser.text, formCommand.text)
+        onRejected: App.leaveForm()
         Flex {
             direction: Tui.Vertical
             Text { text: "Name" }
