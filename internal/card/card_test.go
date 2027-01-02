@@ -119,10 +119,11 @@ type autodoc struct {
 	link  *plugin.Link
 	win   *window
 
-	mu    sync.Mutex
-	frame string
-	said  []string
-	pixel bool
+	mu      sync.Mutex
+	frame   string
+	said    []string
+	pixel   bool
+	players []*speaker
 }
 
 func (a *autodoc) note(s string) error {
@@ -158,6 +159,7 @@ func opened(t *testing.T, conns ...store.Connection) *autodoc {
 	}
 	a.card = New(a.far, a.store)
 	a.card.host = a
+	a.card.plays = a.plays // never this machine's
 	toPlugin, fromHost, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

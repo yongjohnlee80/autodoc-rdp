@@ -81,6 +81,23 @@ func TestAMachineIsKnownByItsAddress(t *testing.T) {
 
 // A file that others may write names commands to run, and machines that get a password: it is refused. So is one
 // with a setting that is none, a password above all.
+// TestTheSoundIsKeptForEachMachine, and a machine that is trusted anew is as quiet as it was.
+func TestTheSoundIsKeptForEachMachine(t *testing.T) {
+	dir := t.TempDir()
+	s := New(filepath.Join(dir, "config"), filepath.Join(dir, "state"))
+	now := time.Now()
+	for _, err := range []error{s.Agree("a.example", "aa", now), s.Agree("b.example", "bb", now), s.SetSilent("a.example", true), s.Agree("a.example", "cc", now)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, _, _ := s.Known("a.example")
+	b, _, _ := s.Known("b.example")
+	if !a.Silent || b.Silent || a.Fingerprint != "cc" {
+		t.Errorf("kept %+v and %+v", a, b)
+	}
+}
+
 func TestAFileThatIsNotTheUsersAloneIsRefused(t *testing.T) {
 	s, dir := fresh(t)
 	path := filepath.Join(dir, "config", "connections.toml")

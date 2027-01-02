@@ -1,0 +1,13 @@
+# The desktop of each session: one terminal, and a sound server of its own.
+export XDG_RUNTIME_DIR=/tmp/run-tester
+mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+(
+	pkill -x -u tester 'pipewire|wireplumber|pipewire-pulse' # the last session's
+	sleep 0.3
+	pipewire & sleep 1
+	wireplumber & pipewire-pulse & sleep 1
+	/usr/libexec/pipewire-module-xrdp/load_pw_modules.sh
+) >/dev/null 2>&1 &
+xsetroot -solid "#204060"
+echo "$DISPLAY" > ~/display
+exec xterm -fa "DejaVu Sans Mono" -fs 11 -geometry 90x30+40+40 -bg black -fg white

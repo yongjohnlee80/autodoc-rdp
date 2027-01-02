@@ -34,5 +34,10 @@ id    = "disconnect"
 title = "Disconnect"
 key   = "d"
 
+[[commands]]
+id    = "sound"
+title = "Sound on or off"
+key   = "m"
+
 [install]
 build = ["go", "build", "-trimpath", "-o", "bin/autodoc-rdp", "./cmd/autodoc-rdp"]

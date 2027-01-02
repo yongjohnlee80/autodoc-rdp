@@ -66,6 +66,8 @@ type layout struct {
 	face   font.Face
 	line   image.Rectangle // above the picture
 	button image.Rectangle // the menu's, on it
+	sound  image.Rectangle // the sound's, on it, and its place in any case: empty for none
+	size   int             // where the desktop's size is written, on it
 	area   image.Rectangle // what is left for the picture
 	desk   image.Rectangle // the picture in it
 	exact  bool            // the picture is as large as the area: pixel by pixel
@@ -107,8 +109,16 @@ func (s *Screen) relay() {
 	l.line = image.Rect(0, 0, w, min(l.px(lineHeight), h))
 	l.button = image.Rect(0, 0, min(l.width(menuLabel)+2*l.px(margin), w), l.line.Max.Y)
 	l.area = image.Rect(0, l.line.Max.Y, w, h)
+	l.size = w
 	if s.desk != nil {
 		l.desk, l.exact = fit(s.desk.Rect, l.area)
+		l.size -= l.wide(size(s.desk.Rect)) + l.px(margin)
+	}
+	if s.state.Sound != "" {
+		at := l.size - l.px(margin)
+		if l.sound = image.Rect(at-l.wide(s.state.Sound)-2*l.px(margin), 0, at, l.line.Max.Y); l.sound.Min.X < l.button.Max.X {
+			l.sound = image.Rectangle{} // no room: the menu has it too
+		}
 	}
 	if s.state.Menu != nil {
 		wide, y := 0, l.line.Max.Y+l.px(4)
@@ -196,12 +206,23 @@ func (s *Screen) paint(dst *image.RGBA) {
 			text = c.marked
 		}
 		x := l.label(dst, l.button.Min.X+l.px(margin), l.line, menuLabel, text, text)
-		x = l.write(dst, x+2*l.px(margin), l.line, s.state.Who, c.dim)
-		if s.desk != nil {
-			said := size(s.desk.Rect)
-			if at := l.line.Max.X - l.wide(said) - l.px(margin); at > x+l.px(margin) {
-				l.write(dst, at, l.line, said, c.dim)
+		who := x + 2*l.px(margin)
+		end := who + l.wide(s.state.Who) + l.px(margin)
+		if l.sound.Empty() || end <= l.sound.Min.X {
+			l.write(dst, who, l.line, s.state.Who, c.dim)
+		} else { // the button is never written over: the name gives way
+			room := image.Rect(who, l.line.Min.Y, l.sound.Min.X, l.line.Max.Y)
+			if part, ok := dst.SubImage(room).(*image.RGBA); ok && !part.Rect.Empty() {
+				l.write(part, who, l.line, s.state.Who, c.dim)
 			}
+			end = l.sound.Min.X
+		}
+		if !l.sound.Empty() {
+			l.write(dst, l.sound.Min.X+l.px(margin), l.line, s.state.Sound, c.text)
+			end = l.sound.Max.X
+		}
+		if s.desk != nil && l.size >= end {
+			l.write(dst, l.size, l.line, size(s.desk.Rect), c.dim)
 		}
 	}
 	if n := s.state.Notice; n != nil {
@@ -287,6 +308,7 @@ const (
 	Menu         // the line's button
 	Entry        // an entry of the menu
 	Stop         // the notice's button
+	Sound        // the line's button for the sound
 )
 
 // Place is what is at a point of the surface.
@@ -303,6 +325,8 @@ func (s *Screen) Where(p plugin.SurfacePointer) Place {
 	switch {
 	case at.In(l.button):
 		return Place{Kind: Menu}
+	case at.In(l.sound):
+		return Place{Kind: Sound}
 	case s.state.Menu != nil && at.In(l.menu):
 		for i, r := range l.items {
 			if at.In(r) && s.state.Menu[i].ID != "" {

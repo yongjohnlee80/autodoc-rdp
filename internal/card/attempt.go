@@ -30,6 +30,9 @@ type attempt struct {
 	whose  int    // its pictures' number (screen.Blank)
 	s      remote.Session
 	hands  *hands.Hands // the session's; nil while there is none
+	player player       // the session's too
+	hears  bool         // the two have agreed on a sound
+	silent bool         // the user turned it off
 	ended  error        // a session that was over before the card knew it
 	tries  int          // since the line was lost
 }
@@ -78,6 +81,11 @@ func (c *Card) letGo(a *attempt) {
 		c.drop(a.s)
 		a.s = nil
 	}
+	if a.player != nil {
+		c.hush(a.player)
+		a.player, a.hears = nil, false
+	}
+	c.showSound()
 }
 
 // connectChosen connects to the chosen connection, or goes back to its desktop.
@@ -146,6 +154,7 @@ func (c *Card) reached(a *attempt, sum remote.Fingerprint, err error) {
 	}
 	a.sum = sum
 	m, known, err := c.store.Known(a.conn.Address)
+	a.silent = m.Silent
 	switch {
 	case err != nil:
 		c.fail(err.Error()) // and not taken for a machine that was never seen
@@ -265,6 +274,10 @@ func (c *Card) dial(a *attempt, then func(a *attempt, err error)) {
 	}
 	l := remote.Login{Target: a.conn.Target(), Fingerprint: a.sum, Password: a.pw, Width: w, Height: h}
 	a.ended = nil
+	if a.player != nil { // of a sign-in that failed
+		c.hush(a.player)
+	}
+	a.player, a.hears = c.newPlayer(a), false
 	e := c.events(a)
 	go func() {
 		s, err := c.engine.Connect(a.ctx, l, e)
@@ -297,11 +310,19 @@ func (c *Card) events(a *attempt) remote.Events {
 			}
 		})
 	}
+	player := a.player // this session's: a later one has another
 	return remote.Events{
 		Frame:  func(img *image.RGBA, changed []image.Rectangle) { c.screen.Picture(a.whose, img, changed) },
 		Cursor: func(k remote.Cursor) { on(func() { _ = c.host.SetPointerShape(shape(k)) }) },
 		Clipboard: func(text string) {
 			on(func() { c.copiedThere(a, text) })
+		},
+		Sound: func(f remote.Format, pcm []byte) {
+			if pcm == nil {
+				on(func() { c.agreed(a, player) })
+				return
+			}
+			player.Play(f, pcm)
 		},
 		Ended: func(err error) {
 			if err != nil {

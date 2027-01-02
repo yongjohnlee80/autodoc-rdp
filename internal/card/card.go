@@ -23,6 +23,7 @@ import (
 	"github.com/yongjohnlee80/golib/tui/decl/controls"
 
 	"github.com/yongjohnlee80/autodoc-rdp/internal/screen"
+	"github.com/yongjohnlee80/autodoc-rdp/internal/sound"
 	"github.com/yongjohnlee80/autodoc-rdp/internal/store"
 	"github.com/yongjohnlee80/autodoc-rdp/remote"
 )
@@ -47,10 +48,12 @@ type Card struct {
 	store  *store.Store
 	screen *screen.Screen
 	now    func() time.Time
+	plays  func(failed func(error)) player // makes one that plays a session's sound
 
 	ctx    context.Context // ends with the plugin
 	cancel context.CancelFunc
 	draws  sync.Once
+	quiets sync.WaitGroup // players that are ending
 
 	opened struct { // the sessions that were opened and not closed yet
 		sync.Mutex
@@ -72,6 +75,7 @@ type Card struct {
 	focused bool
 	hidden  bool
 	menu    bool
+	entries []screen.Item          // the menu's, while it is open
 	held    map[remote.Button]bool // the buttons that were pressed on the picture
 	wheel   float32                // what was turned and is less than a step
 	told    bool                   // the user was told how to come back from a desktop
@@ -80,7 +84,7 @@ type Card struct {
 
 // New is the card, with engine for its connections and st for what it keeps.
 func New(engine remote.Engine, st *store.Store) *Card {
-	c := &Card{engine: engine, store: st, now: time.Now, rows: tuidecl.NewListModel("label"), held: map[remote.Button]bool{}, editing: -1}
+	c := &Card{engine: engine, store: st, now: time.Now, plays: func(failed func(error)) player { return sound.New(failed) }, rows: tuidecl.NewListModel("label"), held: map[remote.Button]bool{}, editing: -1}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.opened.all = map[remote.Session]bool{}
 	c.screen = screen.New(func() { c.Post(c.pictureReady) })
@@ -180,6 +184,10 @@ func (c *Card) Close() {
 		c.try.hands.Leave() // waits for the key that is being sent, so that none follows the release
 		c.try.hands.Stop()
 	}
+	if c.try != nil && c.try.player != nil {
+		c.hush(c.try.player)
+	}
+	defer c.quiets.Wait()
 	c.opened.Lock()
 	all := c.opened.all
 	c.opened.all = nil

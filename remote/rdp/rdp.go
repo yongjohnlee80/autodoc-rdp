@@ -4,7 +4,7 @@
 // It uses TLS and, where the server offers it, NLA. The older security of RDP and the older versions of TLS
 // stay off: a server that has nothing better is unreachable.
 //
-// What gordp can't do is not here either: sound, H.264, and any keyboard layout but the US one. So a chord is
+// What gordp can't do is not here either: H.264, and any keyboard layout but the US one. So a chord is
 // sent as the key that a US keyboard has its letter on, and text as text.
 package rdp
 

@@ -26,9 +26,19 @@ const (
 	wheelStep = 50
 )
 
-// The menu above the picture.
-var menu = []screen.Item{{ID: "disconnect", Label: "&Disconnect"}, {}, {ID: "cad", Label: "Send &Ctrl+Alt+Del"}, {ID: "super", Label: "Send &Super"},
-	{ID: "f6", Label: "Send &F6"}, {}, {ID: "hide", Label: "&Hide the card"}}
+// items is the menu above the picture, as it is now.
+func (c *Card) items() []screen.Item {
+	m := []screen.Item{{ID: "disconnect", Label: "&Disconnect"}, {}, {ID: "cad", Label: "Send &Ctrl+Alt+Del"}, {ID: "super", Label: "Send &Super"},
+		{ID: "f6", Label: "Send &F6"}, {}}
+	if a := c.try; a != nil && a.hears {
+		turn := "Sound &off"
+		if a.silent {
+			turn = "Sound &on"
+		}
+		m = append(m, screen.Item{ID: "sound", Label: turn}, screen.Item{})
+	}
+	return append(m, screen.Item{ID: "hide", Label: "&Hide the card"})
+}
 
 // showDesk shows the picture, as soon as there is one of this machine.
 func (c *Card) showDesk() {
@@ -123,6 +133,8 @@ func (c *Card) Command(id string) {
 		c.Post(c.toList)
 	case "disconnect":
 		c.Post(c.disconnect)
+	case "sound":
+		c.Post(c.turnSound)
 	}
 }
 
@@ -241,10 +253,12 @@ func (c *Card) pointer(p plugin.SurfacePointer) {
 		case c.menu:
 			c.closeMenu()
 			if at.Kind == screen.Entry && b == remote.Left {
-				c.pick(menu[at.Entry].ID)
+				c.pick(c.entries[at.Entry].ID)
 			}
 		case at.Kind == screen.Menu && b == remote.Left && c.try.tries == 0:
 			c.openMenu()
+		case at.Kind == screen.Sound && b == remote.Left:
+			c.turnSound()
 		case at.Kind == screen.Stop && b == remote.Left:
 			c.stopTrying()
 		case at.Kind == screen.Desk:
@@ -292,8 +306,8 @@ func (c *Card) scroll(p plugin.SurfacePointer) {
 }
 
 func (c *Card) openMenu() {
-	c.menu = true
-	c.screen.Set(func(s *screen.State) { s.Menu, s.At = menu, -1 })
+	c.menu, c.entries = true, c.items()
+	c.screen.Set(func(s *screen.State) { s.Menu, s.At = c.entries, -1 })
 }
 
 func (c *Card) closeMenu() {
@@ -305,7 +319,7 @@ func (c *Card) closeMenu() {
 
 // menuKey is a key while the menu is open: it is the menu's, and not the other machine's.
 func (c *Card) menuKey(k plugin.Key) {
-	at := -1
+	at, menu := -1, c.entries
 	c.screen.Set(func(s *screen.State) {
 		step := map[string]int{"Down": 1, "Up": -1}[k.Key]
 		for range menu {
@@ -348,6 +362,8 @@ func (c *Card) pick(id string) {
 		c.disconnect()
 	case id == "hide":
 		_ = c.host.Close()
+	case id == "sound":
+		c.turnSound()
 	case h == nil:
 	case id == "cad":
 		h.Chord("Ctrl", "Alt", "Delete")
