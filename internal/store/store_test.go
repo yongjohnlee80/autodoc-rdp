@@ -14,6 +14,7 @@ import (
 func fresh(t *testing.T) (*Store, string) {
 	t.Helper()
 	dir := t.TempDir()
+	_ = os.Chmod(dir, 0o700) // whatever this machine's umask is
 	return New(filepath.Join(dir, "config"), filepath.Join(dir, "state")), dir
 }
 
@@ -108,6 +109,51 @@ func TestAFileThatIsNotTheUsersAloneIsRefused(t *testing.T) {
 	put(good+"password = \"x\"\n", 0o600)
 	if _, err := s.Connections(); err == nil || !strings.Contains(err.Error(), "password") {
 		t.Errorf("with a password in it: %v", err)
+	}
+}
+
+// Somebody who can change the folder can put a file of their own there: the file's folder, and a link's, are held to
+// the same as the file.
+func TestAFolderThatOthersCanChangeIsRefused(t *testing.T) {
+	s, dir := fresh(t)
+	config, real := filepath.Join(dir, "config"), filepath.Join(dir, "mine")
+	_, _ = os.Mkdir(config, 0o700), os.Mkdir(real, 0o700)
+	_ = os.WriteFile(filepath.Join(real, "c.toml"), []byte("[[connection]]\nname = \"a\"\naddress = \"b\"\nuser = \"c\"\n"), 0o600)
+	if err := os.Symlink(filepath.Join(real, "c.toml"), filepath.Join(config, "connections.toml")); err != nil {
+		t.Fatal(err)
+	}
+	for _, open := range []string{"", config, real} {
+		if open != "" {
+			_ = os.Chmod(open, 0o770)
+		}
+		got, err := s.Connections()
+		if open == "" && (err != nil || len(got) != 1) {
+			t.Errorf("with both folders the user's alone: %v, %v", got, err)
+		}
+		if open != "" && (err == nil || !strings.Contains(err.Error(), open+" can be changed by others")) {
+			t.Errorf("with %s open to others: %v", open, err)
+		}
+		_, _ = os.Chmod(config, 0o700), os.Chmod(real, 0o700)
+	}
+}
+
+// What another user owns is theirs to change, whatever its mode says; root may change anything as it is.
+func TestWhatAnotherUserOwnsIsRefused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "connections.toml")
+	_ = os.WriteFile(path, nil, 0o600)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := os.Geteuid()
+	if err := ours(path, info, me); err != nil {
+		t.Errorf("the user's own: %v", err)
+	}
+	if err := ours(path, info, me+1); me != 0 && (err == nil || !strings.Contains(err.Error(), "another user")) {
+		t.Errorf("somebody else's: %v", err)
+	}
+	if info, err = os.Stat("/etc/passwd"); err != nil || ours("/etc/passwd", info, me) != nil {
+		t.Errorf("root's: %v, %v", err, ours("/etc/passwd", info, me))
 	}
 }
 

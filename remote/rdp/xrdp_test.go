@@ -302,9 +302,13 @@ func TestXRDPCloseLeavesTheProgramsRunning(t *testing.T) {
 	logOut(t, again, s)
 }
 
-// A server that is gone without a word is a lost line, and not an ended session.
+// A server that is gone without a word is a lost line, and not an ended session. A chord that the line was lost in
+// the middle of is over when the session is back.
 func TestXRDPLost(t *testing.T) {
 	c, s := signIn(t)
+	if err := c.Key(remote.Key{Code: 0x1d}, true); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := exec.CommandContext(t.Context(), "docker", "exec", os.Getenv("RDP_TEST_CONTAINER"), "sh", "-c", "pkill -9 -n -x xrdp").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -312,6 +316,12 @@ func TestXRDPLost(t *testing.T) {
 		t.Errorf("after the server was killed: %v", err)
 	}
 	again, s := signIn(t)
+	if err := again.Text("echo back > lost\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := inside(t, "for i in $(seq 100); do [ -s lost ] && break; sleep 0.1; done; cat lost; rm -f lost"); got != "back" {
+		t.Errorf("typed after the line was lost with Ctrl down: %q", got)
+	}
 	logOut(t, again, s)
 	_ = c.Close()
 }

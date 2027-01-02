@@ -86,6 +86,9 @@ func (s *session) start(ln *line) {
 	// taken only when there was. Nothing is offered here, so that this answer is counted as well (offers)
 	s.offers.made(s.c.ClipboardReady())
 	_ = s.c.SetClipboard("")
+	for _, k := range modifiers { // one may be down since a line that was lost in the middle of a chord; xrdp lets go itself
+		_ = s.c.KeyScancode(k.Code, false, k.Extended)
+	}
 	go s.pump()
 }
 
@@ -235,6 +238,10 @@ func (s *session) key(k remote.Key, down bool) error {
 	}
 	return s.c.KeyScancode(k.Code, down, k.Extended)
 }
+
+// modifiers are the keys that change what others do: both Ctrl, Alt, Shift and Super.
+var modifiers = []remote.Key{{Code: 0x1d}, {Code: 0x1d, Extended: true}, {Code: 0x38}, {Code: 0x38, Extended: true},
+	{Code: 0x2a}, {Code: 0x36}, {Code: 0x5b, Extended: true}, {Code: 0x5c, Extended: true}}
 
 // The keys that text can hold.
 var (

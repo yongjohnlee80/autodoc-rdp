@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -169,25 +170,67 @@ func (c *Connection) Valid() error {
 	return nil
 }
 
-// read reads the file at path into f, whose part is list; a missing file is an empty one. It refuses a file
-// that others may write: it names a command that is run, and the machines that get a password.
+// read reads the file at path into f, whose part is list; a missing file is an empty one. It refuses a file that
+// somebody else may have written: it names a command that is run, and the machines that get a password.
 func read[T any](path string, f any, list *[]T) error {
-	info, err := os.Stat(path)
+	file, err := open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if info.Mode().Perm()&0o022 != 0 {
-		return fmt.Errorf("%s can be changed by others (mode %#o): make it yours alone, with chmod 600", path, info.Mode().Perm())
-	}
-	md, err := toml.DecodeFile(path, f)
+	defer file.Close()
+	md, err := toml.NewDecoder(file).Decode(f)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	if left := md.Undecoded(); len(left) > 0 {
 		return fmt.Errorf("%s: %q is no setting here", path, left[0].String())
+	}
+	return nil
+}
+
+// open opens the file at path, which nobody else can have written or put there: it and its folder are the user's,
+// and only the user can change them. A link's own folder is held to that as well. What is looked at is the file that
+// is then read, and not one that took its place.
+func open(path string) (*os.File, error) {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, dir := range slices.Compact([]string{filepath.Dir(path), filepath.Dir(real)}) {
+		info, err := os.Stat(dir)
+		if err != nil {
+			return nil, err
+		}
+		if err := ours(dir, info, os.Geteuid()); err != nil {
+			return nil, err
+		}
+	}
+	file, err := os.Open(real)
+	if err != nil {
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err == nil {
+		err = ours(path, info, os.Geteuid())
+	}
+	if err != nil {
+		file.Close()
+		return nil, err
+	}
+	return file, nil
+}
+
+// ours is why what info tells of may have been written by somebody other than the user uid; nil when it can't.
+// What root owns is no worse: root may do anything.
+func ours(path string, info fs.FileInfo, uid int) error {
+	if s, ok := info.Sys().(*syscall.Stat_t); !ok || int(s.Uid) != uid && s.Uid != 0 {
+		return fmt.Errorf("%s belongs to another user: make it yours, or remove it", path)
+	}
+	if mode := info.Mode().Perm(); mode&0o022 != 0 {
+		return fmt.Errorf("%s can be changed by others (mode %#o): make it yours alone, with chmod go-w", path, mode)
 	}
 	return nil
 }

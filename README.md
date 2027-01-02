@@ -46,7 +46,7 @@ It asks for every key and for the clipboard as you paste, and AutoDoc says so as
 
 | What | Where |
 |---|---|
-| Your connections | `~/.config/autodoc-rdp/connections.toml`. You may edit it. A file that others can change is refused, as it names commands to run. |
+| Your connections | `~/.config/autodoc-rdp/connections.toml`. You may edit it. It names commands to run, so it is refused when it, or its folder, belongs to another user or can be changed by others. |
 | The certificates you agreed to | `~/.local/state/autodoc-rdp/known.toml` |
 
 ## Tests

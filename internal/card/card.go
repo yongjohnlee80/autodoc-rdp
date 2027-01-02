@@ -156,13 +156,20 @@ func (c *Card) onText(do func(text ...string)) gdecl.HandlerFunc {
 func (c *Card) Close() {
 	c.cancel()
 	c.Card.Close() // the loop is over from here on
+	if c.try != nil && c.try.hands != nil {
+		c.try.hands.Leave() // waits for the key that is being sent, so that none follows the release
+		c.try.hands.Stop()
+	}
 	c.opened.Lock()
 	all := c.opened.all
 	c.opened.all = nil
 	c.opened.Unlock()
 	var wg sync.WaitGroup
 	for s := range all {
-		wg.Go(func() { _ = s.Close() })
+		wg.Go(func() {
+			_ = s.Release() // what runs over there goes on, and would have a key held down
+			_ = s.Close()
+		})
 	}
 	wg.Wait()
 }

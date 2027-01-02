@@ -533,6 +533,19 @@ func TestTheKeysAreTheOtherMachines(t *testing.T) {
 	a.got(s, "release +15 -15")
 }
 
+// As the card closes, or AutoDoc quits, what is down over there is released before the line ends: what runs there
+// goes on, and would have it held down.
+func TestTheCardsCloseReleasesWhatIsDown(t *testing.T) {
+	a, s := connected(t)
+	a.send(plugin.MethodKey, plugin.KeyParams(plugin.Key{Key: "b", Kind: "press"}))
+	a.got(s, "+30")
+	a.send(plugin.MethodClose, plugin.EmptyParams())
+	a.until("the line closed", func() bool { return strings.Contains(s.all(), "close") })
+	if before, _, _ := strings.Cut(s.all(), "close"); !strings.Contains(before, "+30 release") {
+		t.Errorf("before the line closed was sent %q", before)
+	}
+}
+
 func TestThePointerIsTheOtherMachines(t *testing.T) {
 	a, s := connected(t)
 	a.click(100, 126)
