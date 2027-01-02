@@ -2,7 +2,7 @@ module github.com/yongjohnlee80/autodoc-rdp/remote
 
 go 1.26.0
 
-require github.com/casvisor/gordp v1.9.0
+require github.com/casvisor/gordp v1.10.1
 
 require (
 	github.com/hashicorp/go-uuid v1.0.3 // indirect
@@ -18,5 +18,3 @@ require (
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )
-
-replace github.com/casvisor/gordp => github.com/yongjohnlee80/gordp v1.9.1-0.20270102125757-d324adc61711

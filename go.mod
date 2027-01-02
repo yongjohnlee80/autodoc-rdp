@@ -11,7 +11,7 @@ require (
 )
 
 require (
-	github.com/casvisor/gordp v1.9.0 // indirect
+	github.com/casvisor/gordp v1.10.1 // indirect
 	github.com/hashicorp/go-uuid v1.0.3 // indirect
 	github.com/indece-official/go-ebcdic v1.2.0 // indirect
 	github.com/jcmturner/aescts/v2 v2.0.0 // indirect
@@ -28,5 +28,3 @@ require (
 )
 
 replace github.com/yongjohnlee80/autodoc-rdp/remote => ./remote
-
-replace github.com/casvisor/gordp => github.com/yongjohnlee80/gordp v1.9.1-0.20270102125757-d324adc61711
