@@ -11,7 +11,7 @@ The plugin is built from source on the user's machine. Nobody else's code lies i
 modules, each under its own licence:
 
 github.com/BurntSushi/toml                MIT
-github.com/casvisor/gordp                 Apache-2.0, as the changed copy github.com/yongjohnlee80/gordp, branch autodoc
+github.com/casvisor/gordp                 Apache-2.0
 github.com/hashicorp/go-uuid              MPL-2.0
 github.com/indece-official/go-ebcdic      MIT
 github.com/jcmturner/aescts, dnsutils,
