@@ -52,7 +52,7 @@ It asks for every key and for the clipboard as you paste, and AutoDoc says so as
 | `internal/sound/` | The sound, handed to a program that plays it. |
 | `internal/store/`, `secret/` | The connections and the known machines; the command that prints a password. |
 | `remote/` | The client, a Go module of its own. It knows nothing of AutoDoc, so another program can use it. |
-| `remote/rdp/` | RDP behind that client's interface, on [gordp](https://github.com/casvisor/gordp): [a copy](https://github.com/yongjohnlee80/gordp/tree/autodoc) with two changes, one for the sound ([offered to it](https://github.com/casvisor/gordp/pull/1)) and one that bounds its memory. A program that uses `remote` needs the `replace` line of `go.mod` too. |
+| `remote/rdp/` | RDP behind that client's interface, on [gordp](https://github.com/casvisor/gordp): [a copy](https://github.com/yongjohnlee80/gordp/tree/autodoc) with two changes that were offered to it, one [for the sound](https://github.com/casvisor/gordp/pull/1) and one that [bounds its memory](https://github.com/casvisor/gordp/pull/2). A program that uses `remote` needs the `replace` line of `go.mod` too. |
 
 ## What it keeps
 
