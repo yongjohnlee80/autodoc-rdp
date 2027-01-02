@@ -68,13 +68,6 @@ func (c *Card) turnSound() {
 	if err := c.store.SetSilent(a.conn.Address, a.silent); err != nil {
 		logf("noting the sound: %v", err)
 	}
-	if c.hidden { // the line isn't in view
-		how := "on"
-		if a.silent {
-			how = "off"
-		}
-		c.tell("The sound of %s is %s.", a.conn.Name, how)
-	}
 }
 
 // hush ends p, off the loop.

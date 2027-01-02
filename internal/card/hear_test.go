@@ -75,7 +75,7 @@ func (a *autodoc) onSound() (x, y float32) {
 }
 
 // TestTheSoundIsHeardAndTurnedOff: the button is there once sound can come. A click, the menu and the command each
-// turn it; a hidden card goes on playing, and there the command says what it did.
+// turn it; a hidden card goes on playing.
 func TestTheSoundIsHeardAndTurnedOff(t *testing.T) {
 	a, s := connected(t)
 	a.line("")
@@ -106,10 +106,10 @@ func TestTheSoundIsHeardAndTurnedOff(t *testing.T) {
 	s.e.Sound(cd, []byte("four "))
 	a.heard(1, "one three four ")
 	a.send(plugin.MethodCommand, plugin.CommandParams("sound"))
-	a.hears("toast:The sound of workshop is off.")
+	a.line("Sound: off")
 	s.e.Sound(cd, []byte("five "))
 	a.send(plugin.MethodCommand, plugin.CommandParams("sound"))
-	a.hears("toast:The sound of workshop is on.")
+	a.line("Sound: on")
 
 	a.send(plugin.MethodCommand, plugin.CommandParams("disconnect"))
 	a.heard(1, "one three four |")
