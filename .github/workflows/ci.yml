@@ -1,0 +1,36 @@
+# Every pull request, and each push to main: vet and the tests of both modules under the race detector, then the
+# client against the xrdp that Ubuntu ships, in a container.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: the plugin
+        run: go vet ./... && go test -race -count=1 ./... && go build -trimpath -o bin/autodoc-rdp ./cmd/autodoc-rdp
+      - name: the client
+        working-directory: remote
+        run: go vet ./... && go test -race -count=1 ./...
+  xrdp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: the client against a real xrdp
+        run: remote/rdp/testdata/xrdp/run.sh -v

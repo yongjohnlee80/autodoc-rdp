@@ -3,7 +3,7 @@
 A remote desktop beside your page: a plugin for [AutoDoc](https://github.com/yongjohnlee80/autodoc) that shows a
 Linux or Windows desktop in a card.
 
-**Not released yet.** It needs an AutoDoc with plugin protocol 13, which comes after v0.3.22.
+**Not released yet.** It needs AutoDoc v0.3.23, the first with plugin protocol 13.
 
 - A list of connections, and the desktop of the one that is open, as large as the card. F11 gives it the whole window.
 - At the desktop every key goes there, Esc too. F6 brings the keyboard back to AutoDoc. Ctrl+Alt+Del and Super are in
@@ -15,8 +15,22 @@ Linux or Windows desktop in a card.
 - A line that is lost is tried again by itself. What ran there goes on.
 
 It runs in AutoDoc on Linux, in its window or in a terminal that shows pictures. The other machine has Windows, or Linux
-with xrdp. Letters are typed as a US keyboard has them, and composed (Korean, Japanese, Chinese) by the other machine's
-own input method. There is no sound yet.
+with xrdp. It was tried against Ubuntu 26.04's xrdp, and not yet against Windows. Letters are typed as a US keyboard has
+them, and composed (Korean, Japanese, Chinese) by the other machine's own input method. There is no sound yet.
+
+In a terminal two things are different. Ctrl+V pastes only where the terminal lets a program read the clipboard, which
+Ghostty, for one, asks about first; the terminal's own paste always works. And AutoDoc's menus and notices are behind the
+desktop's picture there.
+
+## Install
+
+In AutoDoc: **Plugins › Add from a git URL…**, then `https://github.com/yongjohnlee80/autodoc-rdp`. AutoDoc shows the build
+and the command, and asks before anything runs. It needs git and Go 1.26 or newer. **Plugins › Manage plugins…** updates it
+or removes it.
+
+It asks for every key and for the clipboard as you paste, and AutoDoc says so as it asks. It runs as you, as every plugin.
+
+## The code
 
 | Folder | What it is |
 |---|---|
@@ -42,9 +56,6 @@ go test -race ./...                       # the card, driven as AutoDoc drives i
 (cd remote && go test -race ./...)        # the client
 remote/rdp/testdata/xrdp/run.sh           # the client against a real xrdp, in a container; needs Docker
 ```
-
-Until the AutoDoc with protocol 13 is released, the card is built against a checkout of it: `go work init . ./remote
-<the checkout>`.
 
 ## License
 
