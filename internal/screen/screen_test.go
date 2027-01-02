@@ -221,6 +221,9 @@ func TestAPictureOfAnEarlierTurnIsNotToldOf(t *testing.T) {
 			t.Errorf("%d: ready %v, told %d times", i, s.Ready(), shown)
 		}
 	}
+	if s.Blank(); s.Ready() {
+		t.Error("ready after the picture was forgotten")
+	}
 }
 
 // A change outside the picture changes nothing.
@@ -268,9 +271,40 @@ func TestANameIsWrittenAsItIs(t *testing.T) {
 	if with, without := end("R&D@host"), end("RD@host"); with < without+4 {
 		t.Errorf("with & the line ends at %d, without at %d", with, without)
 	}
-	end("&é@host") // one of more than a byte after it
-	if label, at := marked("Send &é"); label != "Send é" || at != 5 {
-		t.Errorf("marked: %q, %d", label, at)
+	title := func(text string) (wide int) { // how wide a notice's title is, as it is drawn
+		win := newWindow(1, 1, 600, 426, "rgba8")
+		s := New(func() {})
+		s.Surface(win, info(1, 600, 426, 1))
+		s.Set(func(st *State) { st.Notice = &Notice{Title: text, Text: "a text that is longer than the titles", Button: "Stop"} })
+		s.Show(true)
+		b := <-win.free
+		s.draw(b)
+		drawn, box := shot{b: b}, s.lay.notice
+		first, last := -1, -1
+		for x := box.Min.X + 2; x < box.Max.X-2; x++ {
+			for y := box.Min.Y + 2; y < box.Min.Y+s.lay.px(margin)+s.lay.px(itemHeight); y++ {
+				if drawn.at(x, y) != drawn.at(box.Min.X+2, y) {
+					if last = x; first < 0 {
+						first = x
+					}
+				}
+			}
+		}
+		return last - first
+	}
+	if with, without := title("The line to R&D is lost"), title("The line to RD is lost"); with < without+4 {
+		t.Errorf("with & the title is %d wide, without %d", with, without)
+	}
+}
+
+// The letter that & marks in a label may have more than a byte.
+func TestALabelMarksAWholeLetter(t *testing.T) {
+	win := newWindow(1, 1, 300, 226, "rgba8")
+	s := New(func() {})
+	s.Surface(win, info(1, 300, 226, 1))
+	dst := image.NewRGBA(image.Rect(0, 0, 300, 24))
+	if end, want := s.lay.label(dst, 10, dst.Rect, "Send &é", red, blue), s.lay.write(dst, 10, dst.Rect, "Send é", red); end != want {
+		t.Errorf("the label ends at %d, its text at %d", end, want)
 	}
 }
 
