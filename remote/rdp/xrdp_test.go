@@ -3,9 +3,12 @@
 package rdp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"image"
+	"image/draw"
+	"image/png"
 	"os"
 	"os/exec"
 	"strings"
@@ -260,6 +263,25 @@ func TestXRDPSaysWhatChanged(t *testing.T) {
 	logOut(t, c, s)
 }
 
+// The screen over there is the measure: a picture of it taken there, and ours, are the same in every pixel.
+// (2027-01-02: FreeRDP 3 drew these three the same, too.)
+func TestXRDPDrawsWhatIsThere(t *testing.T) {
+	c, s := signIn(t)
+	for _, name := range []string{"photo", "noise", "letters"} {
+		// display exits with 1 when it has drawn on the root window; whether it did is what is compared
+		inside(t, "display -window root /pictures/"+name+".png; import -silent -window root -depth 8 there.png")
+		f, err := png.Decode(strings.NewReader(inside(t, "cat there.png")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		there := image.NewRGBA(f.Bounds())
+		draw.Draw(there, there.Bounds(), f, f.Bounds().Min, draw.Src)
+		s.until(t, name+" as it is there", func() bool { return bytes.Equal(s.img.Pix, there.Pix) })
+	}
+	inside(t, "xsetroot -solid '#204060'")
+	logOut(t, c, s)
+}
+
 func TestXRDPCloseLeavesTheProgramsRunning(t *testing.T) {
 	c, s := signIn(t)
 	if err := c.Text("sleep 300 &\n"); err != nil {
@@ -280,9 +302,13 @@ func TestXRDPCloseLeavesTheProgramsRunning(t *testing.T) {
 	logOut(t, again, s)
 }
 
-// A server that is gone without a word is a lost line, and not an ended session.
+// A server that is gone without a word is a lost line, and not an ended session. A chord that the line was lost in
+// the middle of is over when the session is back.
 func TestXRDPLost(t *testing.T) {
 	c, s := signIn(t)
+	if err := c.Key(remote.Key{Code: 0x1d}, true); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := exec.CommandContext(t.Context(), "docker", "exec", os.Getenv("RDP_TEST_CONTAINER"), "sh", "-c", "pkill -9 -n -x xrdp").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -290,6 +316,12 @@ func TestXRDPLost(t *testing.T) {
 		t.Errorf("after the server was killed: %v", err)
 	}
 	again, s := signIn(t)
+	if err := again.Text("echo back > lost\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := inside(t, "for i in $(seq 100); do [ -s lost ] && break; sleep 0.1; done; cat lost; rm -f lost"); got != "back" {
+		t.Errorf("typed after the line was lost with Ctrl down: %q", got)
+	}
 	logOut(t, again, s)
 	_ = c.Close()
 }

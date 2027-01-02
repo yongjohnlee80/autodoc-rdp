@@ -75,7 +75,8 @@ type Session interface {
 // one is skipped. They may call the session's methods, except SetClipboard, which would wait for itself.
 type Events struct {
 	// Frame is a picture that changed in the rectangles changed. Both are the session's again once Frame
-	// returns. Another size than the last is a new desktop, changed as a whole. No pixel is see-through.
+	// returns. Another img than the last is a new desktop, changed as a whole, also when it has the same size. No
+	// pixel is see-through.
 	Frame func(img *image.RGBA, changed []image.Rectangle)
 	// Cursor is the pointer's new shape. The picture does not hold the pointer.
 	Cursor func(c Cursor)
