@@ -210,12 +210,11 @@ func (s *Screen) paint(dst *image.RGBA) {
 		end := who + l.wide(s.state.Who) + l.px(margin)
 		if l.sound.Empty() || end <= l.sound.Min.X {
 			l.write(dst, who, l.line, s.state.Who, c.dim)
-		} else { // the button is never written over: the name gives way
+		} else if who < l.sound.Min.X { // the button is never written over: the name gives way
 			room := image.Rect(who, l.line.Min.Y, l.sound.Min.X, l.line.Max.Y)
 			if part, ok := dst.SubImage(room).(*image.RGBA); ok && !part.Rect.Empty() {
 				l.write(part, who, l.line, s.state.Who, c.dim)
 			}
-			end = l.sound.Min.X
 		}
 		if !l.sound.Empty() {
 			l.write(dst, l.sound.Min.X+l.px(margin), l.line, s.state.Sound, c.text)

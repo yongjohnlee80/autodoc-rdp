@@ -82,7 +82,7 @@ func New(failed func(error)) *Player {
 func (p *Player) Play(f remote.Format, pcm []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.closed || p.muted || f.Frame() <= 0 {
+	if p.closed || p.muted || f.Frame() <= 0 || f.Rate <= 0 {
 		return
 	}
 	if f != p.format {
@@ -150,19 +150,44 @@ func (p *Player) run() {
 		way int
 	)
 	defer func() { now.end() }()
+	// retire ends now, and passes its way over when it has not played
+	retire := func() {
+		if now.end(); now.ended.Sub(now.since) < soon {
+			way++
+		}
+		now = nil
+	}
 	quiet := time.NewTimer(p.idle)
 	defer quiet.Stop()
 	for {
+		select {
+		case <-p.over:
+			return
+		default:
+		}
+		if way == len(p.ways) {
+			p.mu.Lock()
+			p.closed, p.waits = true, nil
+			p.mu.Unlock()
+			p.failed(ErrNoPlayer)
+			return
+		}
 		want, pcm := p.next()
 		if len(pcm) == 0 {
-			quiet.Reset(p.idle)
+			var gone <-chan struct{}
+			var late <-chan time.Time
+			if now != nil {
+				quiet.Reset(p.idle)
+				gone, late = now.gone, quiet.C
+			}
 			select {
 			case <-p.wake:
-			case <-quiet.C:
+			case <-gone: // a short sound fits in the pipe of a program that plays nothing: only its end tells
+				retire()
+			case <-late:
 				now.end()
 				now = nil
 			case <-p.over:
-				return
 			}
 			continue
 		}
@@ -170,32 +195,32 @@ func (p *Player) run() {
 			now.end()
 			now = nil
 		}
-		for now == nil {
-			if way == len(p.ways) {
-				p.mu.Lock()
-				p.closed, p.waits = true, nil
-				p.mu.Unlock()
-				p.failed(ErrNoPlayer)
-				return
-			}
+		if now == nil {
 			var err error
 			if now, err = start(p.ways[way](want), p.over); err != nil {
-				way++
+				now, way = nil, way+1
+				p.back(want, pcm)
+				continue
 			}
 			f = want
 		}
 		if _, err := now.to.Write(pcm); err != nil {
 			select {
-			case <-p.over:
+			case <-p.over: // Close ended the write
 				return
 			default:
+				retire()
 			}
-			if time.Since(now.since) < soon {
-				way++
-			}
-			now.end()
-			now = nil
 		}
+	}
+}
+
+// back puts pcm, which next gave, before what waits, for the next program.
+func (p *Player) back(f remote.Format, pcm []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if f == p.format && !p.muted && !p.closed {
+		p.waits = append(pcm[:len(pcm):len(pcm)], p.waits...)
 	}
 }
 
@@ -204,6 +229,7 @@ type program struct {
 	cmd   *exec.Cmd
 	to    *os.File
 	since time.Time
+	ended time.Time // once gone is closed
 	gone  chan struct{}
 }
 
@@ -229,6 +255,7 @@ func start(args []string, over <-chan struct{}) (*program, error) {
 	p := &program{cmd: cmd, to: to, since: time.Now(), gone: make(chan struct{})}
 	go func() {
 		_ = cmd.Wait()
+		p.ended = time.Now()
 		close(p.gone)
 	}()
 	go func() {

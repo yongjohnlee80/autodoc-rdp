@@ -208,7 +208,8 @@ func (c *Card) askChanged(a *attempt, was store.Machine) {
 					c.fail(err.Error())
 					return
 				}
-				c.askTrust(a) // as any machine that is seen for the first time
+				a.silent = false // what was known of it is forgotten, the sound included
+				c.askTrust(a)    // as any machine that is seen for the first time
 			})
 	})
 }

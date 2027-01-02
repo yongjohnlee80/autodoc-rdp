@@ -173,6 +173,36 @@ func TestTheNextProgramIsTried(t *testing.T) {
 	}
 }
 
+// TestAShortSoundThatNobodyPlays: it fits in the pipe of a program that ends without having read it, so that nothing
+// fails as it is handed over. The next program is tried all the same, also for a sound that comes much later; and with
+// none left that is said without another sound.
+func TestAShortSoundThatNobodyPlays(t *testing.T) {
+	dir := t.TempDir()
+	broken := shell(dir, `echo x >> "$1/tried"; exit 1`)
+	tried := func() int { b, _ := os.ReadFile(filepath.Join(dir, "tried")); return len(b) / 2 }
+	p, failed := player(t, broken, shell(dir, `cat > "$1/heard"`))
+	p.Play(stereo, count(0, 400))
+	until(t, "the first is tried", func() bool { return tried() == 1 })
+	time.Sleep(soon + 100*time.Millisecond)
+	want := count(1000, 400)
+	p.Play(stereo, want)
+	until(t, "the second plays", func() bool { return bytes.Equal(heard(dir), want) })
+	if tried() != 1 || len(failed) != 0 {
+		t.Errorf("the first was tried %d times, and %d failures told", tried(), len(failed))
+	}
+
+	p, failed = player(t, broken)
+	p.Play(stereo, count(0, 400))
+	select {
+	case err := <-failed:
+		if !errors.Is(err, ErrNoPlayer) {
+			t.Error(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("it never says that nothing plays")
+	}
+}
+
 func TestAnotherFormatIsAnotherProgram(t *testing.T) {
 	dir := t.TempDir()
 	p, _ := player(t, shell(dir, `cat > "$1/$2"`))
