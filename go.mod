@@ -4,7 +4,7 @@ go 1.26.12
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/yongjohnlee80/autodoc v0.3.23-0.20270102004854-610f72603e01
+	github.com/yongjohnlee80/autodoc v0.3.23
 	github.com/yongjohnlee80/autodoc-rdp/remote v0.0.0
 	github.com/yongjohnlee80/golib v0.8.73
 	golang.org/x/image v0.45.0

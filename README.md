@@ -3,7 +3,7 @@
 A remote desktop beside your page: a plugin for [AutoDoc](https://github.com/yongjohnlee80/autodoc) that shows a
 Linux or Windows desktop in a card.
 
-**Not released yet.** It needs AutoDoc v0.3.23, the first with plugin protocol 13.
+It needs AutoDoc v0.3.23 or newer, the first with plugin protocol 13.
 
 - A list of connections, and the desktop of the one that is open, as large as the card. F11 gives it the whole window.
 - At the desktop every key goes there, Esc too. F6 brings the keyboard back to AutoDoc. Ctrl+Alt+Del and Super are in
