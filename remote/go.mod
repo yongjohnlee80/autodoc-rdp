@@ -19,4 +19,4 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 )
 
-replace github.com/casvisor/gordp => github.com/yongjohnlee80/gordp v1.9.1-0.20270102122910-ab8f7021e0be
+replace github.com/casvisor/gordp => github.com/yongjohnlee80/gordp v1.9.1-0.20270102125757-d324adc61711

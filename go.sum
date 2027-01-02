@@ -41,8 +41,8 @@ github.com/yongjohnlee80/autodoc v0.3.23 h1:lQ9UzbxZdQqJKySnHAhdq93mFdtL2sg0p34D
 github.com/yongjohnlee80/autodoc v0.3.23/go.mod h1:etTpP5Mz2zpXPOEM4zcTxRUNpvnLHvnCFlrffRB+QDo=
 github.com/yongjohnlee80/golib v0.8.73 h1:GojPbLzYBcoTxHJF48itOVH1ikip7YZOkAfAhHl77kE=
 github.com/yongjohnlee80/golib v0.8.73/go.mod h1:m4L7pxI4dH4BYAqVl3eKpk8fYc/4zMNlCDRKuKR6e3E=
-github.com/yongjohnlee80/gordp v1.9.1-0.20270102122910-ab8f7021e0be h1:XQDxUjxSITrg9otUTDcyxiUhlOrUwVDbXIkGvrq9xdE=
-github.com/yongjohnlee80/gordp v1.9.1-0.20270102122910-ab8f7021e0be/go.mod h1:T76q8DjbJgnNiW1ssn/+cw7L3F1lyW+8rTQtbJ0aiPw=
+github.com/yongjohnlee80/gordp v1.9.1-0.20270102125757-d324adc61711 h1:to8HWJME7Q0MlQbmjvqdh5rbWhTw9sxg4Vbrypc35qw=
+github.com/yongjohnlee80/gordp v1.9.1-0.20270102125757-d324adc61711/go.mod h1:T76q8DjbJgnNiW1ssn/+cw7L3F1lyW+8rTQtbJ0aiPw=
 github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=
 golang.org/x/crypto v0.0.0-20190308221718-c2843e01d9a2/go.mod h1:djNgcEr1/C05ACkg1iLfiJU5Ep61QUkGW8qpdssI0+w=
 golang.org/x/crypto v0.0.0-20210921155107-089bfa567519/go.mod h1:GvvjBRRGRdwPK5ydBHafDWAxML/pGHZbMvKqRZ5+Abc=

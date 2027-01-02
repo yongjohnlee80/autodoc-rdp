@@ -6,3 +6,18 @@ you may not use this file except in compliance with the License.
 You may obtain a copy of the License at
 
     http://www.apache.org/licenses/LICENSE-2.0
+
+The plugin is built from source on the user's machine. Nobody else's code lies in this repository; the build fetches these
+modules, each under its own licence:
+
+github.com/BurntSushi/toml                MIT
+github.com/casvisor/gordp                 Apache-2.0, as the changed copy github.com/yongjohnlee80/gordp, branch autodoc
+github.com/hashicorp/go-uuid              MPL-2.0
+github.com/indece-official/go-ebcdic      MIT
+github.com/jcmturner/aescts, dnsutils,
+  goidentity, gokrb5, rpc                 Apache-2.0
+github.com/jcmturner/gofork               BSD-3-Clause
+github.com/oiweiwei/go-msrpc              MIT
+github.com/yongjohnlee80/autodoc, golib   Apache-2.0
+golang.org/x/crypto, image, net, sys,
+  text                                    BSD-3-Clause
